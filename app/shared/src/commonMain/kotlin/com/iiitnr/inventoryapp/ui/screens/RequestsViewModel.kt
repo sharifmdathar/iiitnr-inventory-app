@@ -6,7 +6,9 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.iiitnr.inventoryapp.data.api.AuthApiService
+import com.iiitnr.inventoryapp.data.api.ComponentApiService
 import com.iiitnr.inventoryapp.data.api.RequestApiService
+import com.iiitnr.inventoryapp.data.cache.ComponentsCache
 import com.iiitnr.inventoryapp.data.models.AppError
 import com.iiitnr.inventoryapp.data.models.AppHttpException
 import com.iiitnr.inventoryapp.data.models.IssueItemPayload
@@ -33,6 +35,8 @@ class RequestsViewModel(
     private val tokenManager: TokenManager,
     private val authApiService: AuthApiService,
     private val requestApiService: RequestApiService,
+    private val componentApiService: ComponentApiService? = null,
+    private val componentsCache: ComponentsCache? = null,
 ) : ViewModel() {
     var requests by mutableStateOf<List<Request>>(emptyList())
         private set
@@ -217,6 +221,7 @@ class RequestsViewModel(
                 if (token != null) {
                     requestApiService.deleteRequest(token, requestId)
                     loadRequests()
+                    refreshComponentCatalog(tokenManager, componentApiService, componentsCache)
                 } else {
                     errorMessage = "No authentication token"
                 }
@@ -233,6 +238,7 @@ class RequestsViewModel(
         lastRenewReason: String? = null,
         issueItems: List<IssueItemPayload>? = null,
         returnItems: List<ReturnItemPayload>? = null,
+        rejectionReason: String? = null,
     ) {
         viewModelScope.launch {
             try {
@@ -246,9 +252,13 @@ class RequestsViewModel(
                             lastRenewReason = lastRenewReason,
                             issueItems = issueItems,
                             returnItems = returnItems,
+                            rejectionReason = rejectionReason,
                         ),
                     )
                     loadRequests()
+                    if (status == RequestStatus.REJECTED || status == RequestStatus.ISSUED) {
+                        refreshComponentCatalog(tokenManager, componentApiService, componentsCache)
+                    }
                     requestStatusActionSnackbarMessage(status)?.let { message ->
                         _snackbarMessages.emit(message)
                     }
@@ -361,5 +371,27 @@ class RequestsViewModel(
         const val POLL_BASE_DELAY_MS = 5_000L
         const val MAX_POLL_DELAY_MS = 60_000L
         const val SSE_RECONNECT_DELAY_MS = 3_000L
+    }
+}
+
+/**
+ * Requests reserve stock when created and give it back when retracted, rejected or
+ * partly issued, so refresh the shared catalog cache instead of waiting for its poll.
+ */
+@Suppress("TooGenericExceptionCaught")
+private suspend fun refreshComponentCatalog(
+    tokenManager: TokenManager,
+    api: ComponentApiService?,
+    cache: ComponentsCache?,
+) {
+    if (api != null && cache != null) {
+        try {
+            val token = tokenManager.token.first()
+            if (token != null) {
+                cache.save(api.getComponents(token).components, null)
+            }
+        } catch (e: Exception) {
+            if (e is CancellationException) throw e
+        }
     }
 }

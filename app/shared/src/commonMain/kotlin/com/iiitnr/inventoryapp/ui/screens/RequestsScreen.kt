@@ -61,12 +61,16 @@ import com.iiitnr.inventoryapp.ui.components.common.SearchBar
 import com.iiitnr.inventoryapp.ui.components.common.WideContentWidth
 import com.iiitnr.inventoryapp.ui.components.common.handCursor
 import com.iiitnr.inventoryapp.ui.components.requests.FulfillByIdDialog
+import com.iiitnr.inventoryapp.ui.components.requests.RejectReasonDialog
 import com.iiitnr.inventoryapp.ui.components.requests.RenewReasonDialog
 import com.iiitnr.inventoryapp.ui.components.requests.RequestDetailDialog
 import com.iiitnr.inventoryapp.ui.components.requests.RequestDetailPane
 import com.iiitnr.inventoryapp.ui.components.requests.RequestQrDialog
 import com.iiitnr.inventoryapp.ui.components.requests.RequestsContent
 import com.iiitnr.inventoryapp.ui.components.requests.RequestsTopBar
+import com.iiitnr.inventoryapp.ui.components.requests.canIssueItems
+import com.iiitnr.inventoryapp.ui.components.requests.isValidRejectionReason
+import com.iiitnr.inventoryapp.ui.components.requests.requiresRejectionReason
 import com.iiitnr.inventoryapp.ui.platform.QrScannerContent
 import com.iiitnr.inventoryapp.ui.platform.isQrScanAvailable
 import com.iiitnr.inventoryapp.ui.theme.AppTheme
@@ -138,7 +142,17 @@ fun RequestsScreen(
     }
 
     val onApproveRequest = { id: String -> viewModel.updateRequestStatus(id, RequestStatus.APPROVED) }
-    val onRejectRequest = { id: String -> viewModel.updateRequestStatus(id, RequestStatus.REJECTED) }
+    val onRejectRequest = { id: String ->
+        val status = requests.firstOrNull { it.id == id }?.status
+        if (status != null && requiresRejectionReason(status)) {
+            // Rejecting an approved request needs a reason; PENDING rejection by faculty does not.
+            dialogState.pendingRejectRequestId = id
+            dialogState.rejectReasonInput = ""
+        } else {
+            viewModel.updateRequestStatus(id, RequestStatus.REJECTED)
+        }
+        Unit
+    }
     val onFulfillRequest = { requestId: String ->
         requests.firstOrNull { it.id == requestId }?.let(::updateRequestStatusPartialIssue)
         Unit
@@ -163,6 +177,15 @@ fun RequestsScreen(
         dialogState.pendingPartialReturnRequest = null
         dialogState.returnItemsInput = emptyMap()
         viewModel.submitPartialReturn(request.id, items)
+    }
+
+    fun confirmReject() {
+        val id = dialogState.pendingRejectRequestId ?: return
+        val reason = dialogState.rejectReasonInput.trim()
+        if (!isValidRejectionReason(reason)) return
+        dialogState.pendingRejectRequestId = null
+        dialogState.rejectReasonInput = ""
+        viewModel.updateRequestStatus(id, RequestStatus.REJECTED, rejectionReason = reason)
     }
 
     fun openScannedRequest(rawValue: String) {
@@ -250,11 +273,17 @@ fun RequestsScreen(
                     dialogState.pendingPartialReturnRequest = null
                     dialogState.returnItemsInput = emptyMap()
                 },
+                onRejectReasonChange = { dialogState.rejectReasonInput = it },
+                onConfirmReject = { confirmReject() },
+                onDismissReject = {
+                    dialogState.pendingRejectRequestId = null
+                    dialogState.rejectReasonInput = ""
+                },
                 onDismissRequestDetail = { dialogState.selectedRequestForDetail = null },
                 isFaculty = isFaculty,
                 onDeleteRequest = { id -> dialogState.pendingDeleteRequestId = id },
                 onApproveRequest = onApproveRequest,
-                onRejectRequest = onRejectRequest,
+                onRejectRequest = if (isFaculty || isAdminOrLA) onRejectRequest else null,
                 onFulfillRequest = onFulfillRequest,
                 onReturnRequest = onReturnRequest,
                 onRequestRenew = { id ->
@@ -357,6 +386,9 @@ private fun RequestsDialogs(
     onReturnItemQtyChange: (String, Int) -> Unit,
     onConfirmPartialReturn: () -> Unit,
     onDismissPartialReturn: () -> Unit,
+    onRejectReasonChange: (String) -> Unit,
+    onConfirmReject: () -> Unit,
+    onDismissReject: () -> Unit,
     onDismissRequestDetail: () -> Unit,
     isFaculty: Boolean,
     onDeleteRequest: ((String) -> Unit)?,
@@ -429,6 +461,15 @@ private fun RequestsDialogs(
             onReasonChange = onRenewReasonChange,
             onConfirm = onConfirmRenew,
             onDismiss = onDismissRenew,
+        )
+    }
+
+    if (dialogState.pendingRejectRequestId != null) {
+        RejectReasonDialog(
+            reason = dialogState.rejectReasonInput,
+            onReasonChange = onRejectReasonChange,
+            onConfirm = onConfirmReject,
+            onDismiss = onDismissReject,
         )
     }
 
@@ -711,15 +752,14 @@ private val REQUEST_STATUS_OPTIONS: List<RequestStatus?> = listOf(null) + Reques
 private fun routeScannedRequestAction(
     request: Request,
     onStartPartialIssue: (Request) -> Unit,
-    onShowActionSelection: (Request) -> Unit,
     onStartPartialReturn: (Request) -> Unit,
     onNoActionAvailable: (Request) -> Unit,
 ) {
     when (request.status) {
         RequestStatus.APPROVED -> onStartPartialIssue(request)
-        RequestStatus.PARTIALLY_ISSUED -> onShowActionSelection(request)
 
         RequestStatus.ISSUED,
+        RequestStatus.PARTIALLY_ISSUED,
         RequestStatus.RENEWED,
         RequestStatus.EXPIRED,
         RequestStatus.PARTIALLY_RETURNED,
@@ -813,7 +853,7 @@ private fun RequestsScreenScaffold(
                     null
                 },
             onRejectRequest =
-                if (isFaculty) {
+                if (isFaculty || isAdminOrLA) {
                     onRejectRequest
                 } else {
                     null
@@ -892,8 +932,18 @@ fun PartialIssueDialog(
             )
         },
         confirmButton = {
-            TextButton(onClick = onConfirm) {
-                Text("Issue", color = MaterialTheme.colorScheme.primary)
+            // Nothing to issue: the request would be a no-op (the server rejects it with 400).
+            val canIssue = canIssueItems(itemsInput)
+            TextButton(onClick = onConfirm, enabled = canIssue) {
+                Text(
+                    "Issue",
+                    color =
+                        if (canIssue) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
+                        },
+                )
             }
         },
         dismissButton = {
@@ -916,7 +966,7 @@ fun PartialIssueDialogContent(
             style = MaterialTheme.typography.titleMedium,
         )
         Text(
-            text = "Adjust quantities to issue",
+            text = "Adjust quantities to issue. Anything not issued now is released back to stock.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -1173,6 +1223,8 @@ class RequestsDialogState {
     var pendingDeleteRequestId by mutableStateOf<String?>(null)
     var pendingRenewRequestId by mutableStateOf<String?>(null)
     var renewReasonInput by mutableStateOf("")
+    var pendingRejectRequestId by mutableStateOf<String?>(null)
+    var rejectReasonInput by mutableStateOf("")
     var requestToShowQr by mutableStateOf<Request?>(null)
     var showRequestIdDialog by mutableStateOf(false)
     var showQrScanner by mutableStateOf(false)

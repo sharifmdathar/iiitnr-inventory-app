@@ -9,6 +9,7 @@ import { escapeCsvField } from '../utils/csv.js';
 import { expireOverdueRequests } from '../services/request-expiry.js';
 import { fanOutExpiredRequests } from '../services/expiry-fanout.js';
 import { notifyRenewalRejected, notifyRequestTransition } from '../services/NotificationService.js';
+import type { NotificationContext } from '../services/NotificationService.js';
 import { events, EventType, notifyRequestsUpdated } from '../utils/events.js';
 import type { EventMessage } from 'fastify-sse-v2';
 import { pushable } from 'it-pushable';
@@ -44,6 +45,7 @@ interface NormalizedItem {
 interface UpdateStatusBody {
   status?: string;
   lastRenewReason?: string;
+  rejectionReason?: string;
   issueItems?: IssueItemInput[];
   returnItems?: ReturnItemInput[];
 }
@@ -79,6 +81,7 @@ const updateRequestStatusSchema = {
     properties: {
       status: { type: 'string', maxLength: 50 },
       lastRenewReason: { type: 'string', maxLength: 500 },
+      rejectionReason: { type: 'string', maxLength: 500 },
       issueItems: {
         type: 'array',
         items: {
@@ -176,9 +179,14 @@ async function notifyTransitionSafely(
   app: { log: { error: (err: unknown) => void } },
   updatedRequest: NonNullable<Awaited<ReturnType<typeof RequestService.fetchAndShapeRequest>>>,
   actorUserId?: string,
+  context?: NotificationContext,
 ) {
   try {
-    await notifyRequestTransition(toNotificationShapedRequest(updatedRequest), actorUserId);
+    await notifyRequestTransition(
+      toNotificationShapedRequest(updatedRequest),
+      actorUserId,
+      context,
+    );
   } catch (err) {
     app.log.error(err);
   }
@@ -435,7 +443,7 @@ async function handlePendingStatusUpdate(
     return;
   }
 
-  await RequestService.updateRequestStatus(existingRequest.id, newStatus);
+  await RequestService.updatePendingRequestStatusTransaction(existingRequest, newStatus);
   const updatedRequest = await RequestService.fetchExactAndShapeRequest(existingRequest.id);
 
   await logAudit(
@@ -455,6 +463,53 @@ async function handlePendingStatusUpdate(
       { log: { error: (err: unknown) => req.log.error(err) } },
       updatedRequest,
       currentUser.sub,
+      { actorRole: currentUser.role },
+    );
+  }
+
+  reply.send({ request: updatedRequest });
+}
+
+async function handleApprovedRejection(
+  req: FastifyRequest,
+  reply: FastifyReply,
+  existingRequest: NonNullable<RequestWithRelations>,
+  currentUser: CurrentUser,
+) {
+  if (!isAdminOrLA(currentUser.role)) {
+    reply.code(403).send({ error: 'forbidden: only admin or LA can reject an approved request' });
+    return;
+  }
+
+  const body = req.body as UpdateStatusBody;
+  const rejectionReason = sanitizeString(body.rejectionReason);
+  if (!rejectionReason) {
+    reply.code(400).send({ error: 'rejectionReason is required' });
+    return;
+  }
+
+  await RequestService.rejectApprovedRequestTransaction(existingRequest);
+  const updatedRequest = await RequestService.fetchExactAndShapeRequest(existingRequest.id);
+
+  // Request has no rejectionReason column, so the reason lives in the audit trail.
+  await logAudit(
+    {
+      userId: getUserIdFromRequest(req),
+      action: AuditActionType.REQUEST_STATUS_CHANGE,
+      entityType: 'Request',
+      entityId: existingRequest.id,
+      oldValues: { status: existingRequest.status },
+      newValues: { status: RequestStatus.REJECTED, rejectionReason },
+    },
+    req,
+  );
+
+  if (updatedRequest) {
+    await notifyTransitionSafely(
+      { log: { error: (err: unknown) => req.log.error(err) } },
+      updatedRequest,
+      currentUser.sub,
+      { actorRole: currentUser.role, rejectionReason },
     );
   }
 
@@ -468,8 +523,13 @@ async function handleApprovedStatusUpdate(
   newStatus: RequestStatusValue,
   currentUser: CurrentUser,
 ) {
+  if (newStatus === RequestStatus.REJECTED) {
+    await handleApprovedRejection(req, reply, existingRequest, currentUser);
+    return;
+  }
+
   if (newStatus !== RequestStatus.ISSUED) {
-    reply.code(400).send({ error: 'approved request can only be set to ISSUED' });
+    reply.code(400).send({ error: 'approved request can only be set to ISSUED or REJECTED' });
     return;
   }
 
@@ -784,20 +844,18 @@ async function handleUpdateRequestStatus(
         lastRenewReason,
       );
     },
+    // Issuing is one-shot: a PARTIALLY_ISSUED request cannot be issued again, so an
+    // ISSUED target falls through to handleIssuedStatusUpdate and is rejected with 400.
     [RequestStatus.PARTIALLY_ISSUED]: async () => {
-      if (newStatus === RequestStatus.ISSUED) {
-        await handleApprovedStatusUpdate(req, reply, existingRequest, newStatus, currentUser);
-      } else {
-        const lastRenewReason = sanitizeString(body.lastRenewReason);
-        await handleIssuedStatusUpdate(
-          req,
-          reply,
-          existingRequest,
-          newStatus,
-          currentUser,
-          lastRenewReason,
-        );
-      }
+      const lastRenewReason = sanitizeString(body.lastRenewReason);
+      await handleIssuedStatusUpdate(
+        req,
+        reply,
+        existingRequest,
+        newStatus,
+        currentUser,
+        lastRenewReason,
+      );
     },
     [RequestStatus.REQUESTED_RENEW]: async () =>
       handleRequestedRenewalStatusUpdate(req, reply, existingRequest, newStatus, currentUser),

@@ -47,26 +47,19 @@ fun RequestCardActions(
                 request = request,
                 isFaculty = isFaculty,
                 onFulfillRequest = onFulfillRequest,
+                onRejectRequest = onRejectRequest,
                 onShowQr = onShowQr,
             )
 
-        RequestStatus.ISSUED ->
+        RequestStatus.ISSUED,
+        RequestStatus.PARTIALLY_ISSUED,
+        ->
             IssuedRequestActions(
                 request = request,
                 isFaculty = isFaculty,
                 onReturnRequest = onReturnRequest,
                 onRequestRenew = onRequestRenew,
                 onShowQr = onShowQr,
-            )
-
-        RequestStatus.PARTIALLY_ISSUED ->
-            IssuedRequestActions(
-                request = request,
-                isFaculty = isFaculty,
-                onReturnRequest = onReturnRequest,
-                onRequestRenew = onRequestRenew,
-                onShowQr = onShowQr,
-                onFulfillRequest = onFulfillRequest,
             )
 
         RequestStatus.REQUESTED_RENEW ->
@@ -149,9 +142,23 @@ private fun ApprovedRequestActions(
     request: Request,
     isFaculty: Boolean,
     onFulfillRequest: ((String) -> Unit)?,
+    onRejectRequest: ((String) -> Unit)?,
     onShowQr: ((Request) -> Unit)?,
 ) {
     Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        // Faculty reject at PENDING only; rejecting an APPROVED request is Admin/LA.
+        if (!isFaculty && onRejectRequest != null) {
+            TooltipIconButton(
+                tooltip = "Reject approved request",
+                onClick = { onRejectRequest(request.id) },
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Close,
+                    contentDescription = "Reject approved request",
+                    tint = MaterialTheme.colorScheme.error,
+                )
+            }
+        }
         if (!isFaculty && onShowQr != null) {
             TooltipIconButton(
                 tooltip = "Show QR for LA to scan",
@@ -186,7 +193,6 @@ private fun IssuedRequestActions(
     onReturnRequest: ((String) -> Unit)?,
     onRequestRenew: ((String) -> Unit)?,
     onShowQr: ((Request) -> Unit)?,
-    onFulfillRequest: ((String) -> Unit)? = null,
 ) {
     RequestLifecycleActionRow(
         request = request,
@@ -196,18 +202,6 @@ private fun IssuedRequestActions(
         onShowQr = onShowQr,
         returnContentDescription = "Record return to inventory",
     )
-    if (onFulfillRequest != null) {
-        TooltipIconButton(
-            tooltip = "Issue more items",
-            onClick = { onFulfillRequest(request.id) },
-        ) {
-            Icon(
-                imageVector = Icons.Default.DoneAll,
-                contentDescription = "Issue more items",
-                tint = MaterialTheme.colorScheme.primary,
-            )
-        }
-    }
 }
 
 @Composable

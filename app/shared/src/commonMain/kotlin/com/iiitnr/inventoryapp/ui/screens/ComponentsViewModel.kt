@@ -389,7 +389,9 @@ class ComponentsViewModel(
                 }
             } catch (e: Exception) {
                 if (e is CancellationException) throw e
-                cartError = "Failed to submit request: ${e.toAppError().message}"
+                val reason = e.toAppError().message
+                cartError = "Failed to submit request: $reason. Stock was refreshed; adjust quantities."
+                loadComponents()
             } finally {
                 isSubmittingRequest = false
             }

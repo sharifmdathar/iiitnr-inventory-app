@@ -4,6 +4,9 @@ import { describe, test, beforeAll, afterAll, beforeEach } from 'bun:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { buildApp } from '../src/app.js';
+import { eq } from 'drizzle-orm';
+import { db } from '../src/drizzle/db.js';
+import { component } from '../src/drizzle/schema.js';
 import {
   createComponent,
   createUser,
@@ -96,6 +99,9 @@ afterAll(async () => {
 
 beforeEach(async () => {
   await deleteAllRequests();
+  // Requests reserve stock when they are created, and deleteAllRequests bypasses the
+  // release, so put the shared component back to full stock before every test.
+  await db.update(component).set({ availableQuantity: 5 }).where(eq(component.id, componentId));
 });
 
 describe('request submission notifications', () => {

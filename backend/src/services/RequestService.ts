@@ -8,6 +8,7 @@ import { consumeOtp } from './otpStore.js';
 import { computeLateFee } from './fine-policy.js';
 import { istDaysBetween } from './date-utils.js';
 import {
+  BadRequestError,
   ExcessReturnQuantityError,
   InsufficientQuantityError,
   NotFoundError,
@@ -142,6 +143,142 @@ export async function validateComponentsExist(componentIds: string[]): Promise<b
   return existingComponents.length === componentIds.length;
 }
 
+export type DbTx = Parameters<Parameters<typeof db.transaction>[0]>[0];
+
+export interface LockedComponent {
+  id: string;
+  name: string;
+  availableQuantity: number;
+  totalQuantity: number;
+}
+
+/**
+ * Locks the given components FOR UPDATE in ascending id order. One consistent
+ * order stops two transactions that touch overlapping components from
+ * deadlocking each other.
+ */
+export async function lockComponentsOrdered(
+  tx: DbTx,
+  componentIds: string[],
+): Promise<Map<string, LockedComponent>> {
+  const sortedComponentIds = [...new Set(componentIds)].sort();
+  if (sortedComponentIds.length === 0) {
+    return new Map();
+  }
+
+  const rows = await tx
+    .select({
+      id: component.id,
+      name: component.name,
+      availableQuantity: component.availableQuantity,
+      totalQuantity: component.totalQuantity,
+    })
+    .from(component)
+    .where(inArray(component.id, sortedComponentIds))
+    .orderBy(component.id)
+    .for('update');
+
+  return new Map(rows.map((row) => [row.id, row]));
+}
+
+/**
+ * Gives reserved stock back to the components. Available never exceeds total,
+ * which also keeps requests that pre-date reservation from inflating stock.
+ */
+async function releaseReservedStock(
+  tx: DbTx,
+  items: { componentId: string; quantity: number }[],
+  nowIso: string,
+) {
+  const releaseByComponent = new Map<string, number>();
+  for (const item of items) {
+    releaseByComponent.set(
+      item.componentId,
+      (releaseByComponent.get(item.componentId) ?? 0) + item.quantity,
+    );
+  }
+
+  const lockedComponents = await lockComponentsOrdered(tx, [...releaseByComponent.keys()]);
+  for (const [componentId, quantity] of releaseByComponent) {
+    const comp = lockedComponents.get(componentId);
+    if (!comp) continue;
+
+    await tx
+      .update(component)
+      .set({
+        availableQuantity: Math.min(comp.totalQuantity, comp.availableQuantity + quantity),
+        updatedAt: nowIso,
+      })
+      .where(eq(component.id, componentId));
+  }
+}
+
+/**
+ * Moves a request out of a stock-reserving state (PENDING or APPROVED). The
+ * status is re-checked under the row lock, and REJECTED returns the reserved
+ * stock in the same transaction.
+ */
+async function transitionReservedRequest(
+  requestId: string,
+  expectedStatus: RequestStatusValue,
+  newStatus: RequestStatusValue,
+) {
+  if (newStatus !== RequestStatus.APPROVED && newStatus !== RequestStatus.REJECTED) {
+    throw new BadRequestError(`cannot move a ${expectedStatus} request to ${newStatus}`);
+  }
+
+  const updatedAt = new Date().toISOString();
+  await db.transaction(async (tx) => {
+    const [lockedRequest] = await tx
+      .select()
+      .from(request)
+      .where(eq(request.id, requestId))
+      .for('update');
+
+    if (!lockedRequest) {
+      throw new NotFoundError('Request', requestId);
+    }
+    if (lockedRequest.status !== expectedStatus) {
+      throw new BadRequestError(`request is no longer ${expectedStatus}`);
+    }
+
+    if (newStatus === RequestStatus.REJECTED) {
+      const items = await tx
+        .select()
+        .from(requestItem)
+        .where(eq(requestItem.requestId, requestId))
+        .orderBy(requestItem.id)
+        .for('update');
+      await releaseReservedStock(tx, items, updatedAt);
+    }
+
+    await tx.update(request).set({ status: newStatus, updatedAt }).where(eq(request.id, requestId));
+  });
+  notifyRequestsUpdated();
+}
+
+/** PENDING -> APPROVED (stock stays reserved) or REJECTED (stock released). */
+export async function updatePendingRequestStatusTransaction(
+  existingRequest: { id: string },
+  newStatus: RequestStatusValue,
+) {
+  await transitionReservedRequest(existingRequest.id, RequestStatus.PENDING, newStatus);
+}
+
+/** APPROVED -> REJECTED by Admin/LA: the reserved stock is released. */
+export async function rejectApprovedRequestTransaction(existingRequest: { id: string }) {
+  await transitionReservedRequest(
+    existingRequest.id,
+    RequestStatus.APPROVED,
+    RequestStatus.REJECTED,
+  );
+}
+
+/**
+ * One-shot issue. Stock was reserved when the request was created, so issuing
+ * does not decrement it again; whatever is NOT issued is released back to the
+ * component immediately. A PARTIALLY_ISSUED request can never be issued again.
+ */
 export async function issueRequestTransaction(
   existingRequest: { id: string } | NonNullable<RequestWithRelations>,
   issueItems?: IssueItemInput[],
@@ -157,6 +294,9 @@ export async function issueRequestTransaction(
     if (!lockedRequest) {
       throw new NotFoundError('Request', existingRequest.id);
     }
+    if (lockedRequest.status !== RequestStatus.APPROVED) {
+      throw new BadRequestError('only APPROVED requests can be issued');
+    }
 
     const requestItems = await tx
       .select()
@@ -165,63 +305,49 @@ export async function issueRequestTransaction(
       .orderBy(requestItem.id)
       .for('update');
 
+    const plan = requestItems.map((item) => {
+      const requestedQty = issueItems
+        ? (issueItems.find((i) => i.componentId === item.componentId)?.quantity ?? 0)
+        : item.quantity;
+      return { item, issueQty: Math.min(Math.max(requestedQty, 0), item.quantity) };
+    });
+
+    const totalIssued = plan.reduce((sum, entry) => sum + entry.issueQty, 0);
+    if (totalIssued <= 0) {
+      throw new BadRequestError('at least one item must be issued');
+    }
+
+    const lockedComponents = await lockComponentsOrdered(
+      tx,
+      requestItems.map((item) => item.componentId),
+    );
+
     let hasRemainingToFulfill = false;
-
-    for (const item of requestItems) {
-      const requestedQty = item.quantity;
-      const alreadyFulfilled = item.fulfilledQuantity ?? 0;
-      const remainingToFulfill = requestedQty - alreadyFulfilled;
-
-      if (remainingToFulfill <= 0) {
-        continue;
+    for (const { item, issueQty } of plan) {
+      const lockedComp = lockedComponents.get(item.componentId);
+      if (!lockedComp) {
+        throw new NotFoundError('Component', item.componentId);
       }
 
-      const issueItem = issueItems?.find((i) => i.componentId === item.componentId);
-      const issueQty = issueItem
-        ? Math.min(issueItem.quantity, remainingToFulfill)
-        : issueItems
-          ? 0
-          : remainingToFulfill;
+      const unissuedQty = item.quantity - issueQty;
 
-      if (issueQty <= 0) {
-        hasRemainingToFulfill = true;
-        continue;
-      }
-
-      const [lockedComp] = await tx
-        .select({
-          id: component.id,
-          name: component.name,
-          availableQuantity: component.availableQuantity,
-          totalQuantity: component.totalQuantity,
-        })
-        .from(component)
-        .where(eq(component.id, item.componentId))
-        .for('update');
-
-      if (!lockedComp || lockedComp.availableQuantity < issueQty) {
-        throw new InsufficientQuantityError(lockedComp?.name ?? 'unknown', issueQty);
-      }
-
-      const newFulfilled = alreadyFulfilled + issueQty;
       await tx
         .update(requestItem)
-        .set({
-          fulfilledQuantity: newFulfilled,
-          updatedAt: fulfilledAt,
-        })
+        .set({ fulfilledQuantity: issueQty, updatedAt: fulfilledAt })
         .where(eq(requestItem.id, item.id));
 
-      await tx
-        .update(component)
-        .set({
-          availableQuantity: lockedComp.availableQuantity - issueQty,
-          updatedAt: fulfilledAt,
-        })
-        .where(eq(component.id, item.componentId));
-
-      if (newFulfilled < requestedQty) {
+      if (unissuedQty > 0) {
         hasRemainingToFulfill = true;
+        await tx
+          .update(component)
+          .set({
+            availableQuantity: Math.min(
+              lockedComp.totalQuantity,
+              lockedComp.availableQuantity + unissuedQty,
+            ),
+            updatedAt: fulfilledAt,
+          })
+          .where(eq(component.id, item.componentId));
       }
     }
 
@@ -351,6 +477,19 @@ export async function returnRequestTransaction(
       .orderBy(requestItem.id)
       .for('update');
 
+    // Lock every component this return touches up front, in ascending id order,
+    // so the order matches the other stock transactions and cannot deadlock.
+    const lockedComponents = await lockComponentsOrdered(
+      tx,
+      requestItems
+        .filter((item) => {
+          if ((item.fulfilledQuantity ?? 0) - (item.returnedQuantity ?? 0) <= 0) return false;
+          if (!returnItems) return true;
+          return returnItems.some((i) => i.componentId === item.componentId && i.quantity > 0);
+        })
+        .map((item) => item.componentId),
+    );
+
     let hasIssuedRemaining = false;
     let hasAnyReturned = false;
 
@@ -382,16 +521,7 @@ export async function returnRequestTransaction(
 
       hasAnyReturned = true;
 
-      const [lockedComp] = await tx
-        .select({
-          id: component.id,
-          name: component.name,
-          availableQuantity: component.availableQuantity,
-          totalQuantity: component.totalQuantity,
-        })
-        .from(component)
-        .where(eq(component.id, item.componentId))
-        .for('update');
+      const lockedComp = lockedComponents.get(item.componentId);
 
       if (!lockedComp) {
         throw new NotFoundError('Component', item.componentId);
@@ -474,10 +604,33 @@ export async function createRequest(
   projectTitle: string,
   items: { componentId: string; quantity: number }[],
 ) {
+  const componentIds = items.map((item) => item.componentId);
+  if (new Set(componentIds).size !== componentIds.length) {
+    throw new BadRequestError('duplicate componentId in request');
+  }
+
   const now = new Date().toISOString();
   const requestId = crypto.randomUUID();
 
   await db.transaction(async (tx) => {
+    // Stock is reserved at submission: every item is checked and decremented
+    // under a row lock, and any shortfall throws so the whole request rolls back.
+    const lockedComponents = await lockComponentsOrdered(tx, componentIds);
+    const reservations = items.map((item) => {
+      const comp = lockedComponents.get(item.componentId);
+      if (!comp || comp.availableQuantity < item.quantity) {
+        throw new InsufficientQuantityError(comp?.name ?? 'unknown', item.quantity);
+      }
+      return { item, comp };
+    });
+
+    for (const { item, comp } of reservations) {
+      await tx
+        .update(component)
+        .set({ availableQuantity: comp.availableQuantity - item.quantity, updatedAt: now })
+        .where(eq(component.id, item.componentId));
+    }
+
     await tx.insert(request).values({
       id: requestId,
       userId,
@@ -547,8 +700,27 @@ export async function getRequests(options: {
   return rows.map(shapeRequest);
 }
 
+/** Retracts a PENDING request and gives its reserved stock back. */
 export async function deleteRequest(id: string) {
+  const releasedAt = new Date().toISOString();
   await db.transaction(async (tx) => {
+    const [lockedRequest] = await tx.select().from(request).where(eq(request.id, id)).for('update');
+
+    if (!lockedRequest) {
+      throw new NotFoundError('Request', id);
+    }
+    if (lockedRequest.status !== RequestStatus.PENDING) {
+      throw new BadRequestError('request can only be deleted when status is PENDING');
+    }
+
+    const items = await tx
+      .select()
+      .from(requestItem)
+      .where(eq(requestItem.requestId, id))
+      .orderBy(requestItem.id)
+      .for('update');
+
+    await releaseReservedStock(tx, items, releasedAt);
     await tx.delete(requestItem).where(eq(requestItem.requestId, id));
     await tx.delete(request).where(eq(request.id, id));
   });

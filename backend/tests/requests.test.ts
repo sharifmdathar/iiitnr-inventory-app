@@ -983,7 +983,7 @@ describe('Request API', () => {
         userId: studentId,
         targetFacultyId: facultyId,
         projectTitle: 'Cannot Update Non-Pending',
-        status: 'APPROVED',
+        status: 'RETURNED',
         items: [{ componentId: item.id, quantity: 1 }],
       });
 
@@ -1104,11 +1104,11 @@ describe('Request API', () => {
       assert.equal(response.statusCode, 403);
     });
 
-    test('successful ISSUED decrements availableQuantity', async () => {
+    test('successful ISSUED keeps the stock reserved at creation', async () => {
       const item = await createComponent({
         name: 'Sensor',
         totalQuantity: 10,
-        availableQuantity: 10,
+        availableQuantity: 7,
       });
       createdComponentIds.push(item.id);
 
@@ -1130,20 +1130,21 @@ describe('Request API', () => {
       assert.equal(response.statusCode, 200);
       const updatedComponent = await findComponentById(item.id);
       assert.equal(updatedComponent?.availableQuantity, 7);
+      assert.equal((await findRequestById(req.id))?.items[0].fulfilledQuantity, 3);
     });
 
-    test('returns 400 for insufficient quantity during ISSUED', async () => {
+    test('returns 400 when ISSUED is requested with nothing to issue', async () => {
       const item = await createComponent({
         name: 'Sensor',
         totalQuantity: 10,
-        availableQuantity: 2,
+        availableQuantity: 5,
       });
       createdComponentIds.push(item.id);
 
       const req = await createRequest({
         userId: studentId,
         targetFacultyId: facultyId,
-        projectTitle: 'Insufficient Test',
+        projectTitle: 'Nothing To Issue Test',
         status: 'APPROVED',
         items: [{ componentId: item.id, quantity: 5 }],
       });
@@ -1152,18 +1153,23 @@ describe('Request API', () => {
         method: 'PUT',
         url: `/requests/${req.id}`,
         headers: { authorization: `Bearer ${adminToken}` },
-        payload: { status: 'ISSUED' },
+        payload: {
+          status: 'ISSUED',
+          issueItems: [{ componentId: crypto.randomUUID(), quantity: 1 }],
+        },
       });
 
       assert.equal(response.statusCode, 400);
-      assert.ok(response.json().error.includes('insufficient quantity'));
+      assert.ok(response.json().error.includes('at least one item'));
+      assert.equal((await findRequestById(req.id))?.status, 'APPROVED');
+      assert.equal((await findComponentById(item.id))?.availableQuantity, 5);
     });
 
     test('successful RETURNED increments availableQuantity', async () => {
       const item = await createComponent({
         name: 'Sensor',
         totalQuantity: 10,
-        availableQuantity: 10,
+        availableQuantity: 6,
       });
       createdComponentIds.push(item.id);
 
@@ -1192,6 +1198,7 @@ describe('Request API', () => {
       });
 
       assert.equal(returnRes.statusCode, 200);
+      assert.equal((await findComponentById(item.id))?.availableQuantity, 10);
       const body = returnRes.json();
       assert.equal(body.request.status, 'RETURNED');
       assert.ok(body.request.returnedAt);
@@ -1299,7 +1306,7 @@ describe('Request API', () => {
       const item = await createComponent({
         name: 'Sensor',
         totalQuantity: 10,
-        availableQuantity: 10,
+        availableQuantity: 7,
       });
       createdComponentIds.push(item.id);
 
@@ -1492,16 +1499,16 @@ describe('Request API', () => {
   });
 
   describe('Partial Issue/Return', () => {
-    test('partial issue when stock insufficient for some items sets PARTIALLY_ISSUED', async () => {
+    test('partial issue sets PARTIALLY_ISSUED and releases the unissued remainder', async () => {
       const item1 = await createComponent({
         name: 'Component A',
         totalQuantity: 5,
-        availableQuantity: 2,
+        availableQuantity: 0,
       });
       const item2 = await createComponent({
         name: 'Component B',
         totalQuantity: 10,
-        availableQuantity: 10,
+        availableQuantity: 7,
       });
       createdComponentIds.push(item1.id, item2.id);
 
@@ -1530,8 +1537,7 @@ describe('Request API', () => {
       });
 
       assert.equal(response.statusCode, 200);
-      const body = response.json();
-      assert.equal(body.request.status, 'PARTIALLY_ISSUED');
+      assert.equal(response.json().request.status, 'PARTIALLY_ISSUED');
       const updatedReq = await findRequestById(req.id);
       assert.ok(updatedReq);
       assert.equal(updatedReq.status, 'PARTIALLY_ISSUED');
@@ -1545,10 +1551,9 @@ describe('Request API', () => {
       assert.equal(item1Row?.fulfilledQuantity, 2);
       assert.equal(item2Row?.fulfilledQuantity, 3);
 
-      const comp1 = await findComponentById(item1.id);
-      const comp2 = await findComponentById(item2.id);
-      assert.equal(comp1?.availableQuantity, 0);
-      assert.equal(comp2?.availableQuantity, 7);
+      // The 3 units of A that were reserved but not issued go straight back.
+      assert.equal((await findComponentById(item1.id))?.availableQuantity, 3);
+      assert.equal((await findComponentById(item2.id))?.availableQuantity, 7);
     });
 
     test('partial issue with issueItems matching requested qty sets ISSUED', async () => {
@@ -1582,11 +1587,11 @@ describe('Request API', () => {
       assert.equal(body.request.status, 'ISSUED');
     });
 
-    test('re-issue on PARTIALLY_ISSUED completes remaining quantity', async () => {
+    test('PARTIALLY_ISSUED cannot be issued again', async () => {
       const item = await createComponent({
         name: 'Reissue Component',
         totalQuantity: 10,
-        availableQuantity: 10,
+        availableQuantity: 5,
       });
       createdComponentIds.push(item.id);
 
@@ -1608,12 +1613,10 @@ describe('Request API', () => {
         },
       });
 
-      let updated = await findRequestById(req.id);
+      const updated = await findRequestById(req.id);
       assert.equal(updated?.status, 'PARTIALLY_ISSUED');
       assert.equal(updated?.items[0].fulfilledQuantity, 2);
-
-      const itemAfterFirst = await findComponentById(item.id);
-      assert.equal(itemAfterFirst?.availableQuantity, 8);
+      assert.equal((await findComponentById(item.id))?.availableQuantity, 8);
 
       const response = await app.inject({
         method: 'PUT',
@@ -1625,13 +1628,11 @@ describe('Request API', () => {
         },
       });
 
-      assert.equal(response.statusCode, 200);
-      updated = await findRequestById(req.id);
-      assert.equal(updated?.status, 'ISSUED');
-      assert.equal(updated?.items[0].fulfilledQuantity, 5);
-
-      const itemAfterSecond = await findComponentById(item.id);
-      assert.equal(itemAfterSecond?.availableQuantity, 5);
+      assert.equal(response.statusCode, 400);
+      const after = await findRequestById(req.id);
+      assert.equal(after?.status, 'PARTIALLY_ISSUED');
+      assert.equal(after?.items[0].fulfilledQuantity, 2);
+      assert.equal((await findComponentById(item.id))?.availableQuantity, 8);
     });
 
     test('partial return sets PARTIALLY_RETURNED when some items remain', async () => {
@@ -1735,7 +1736,7 @@ describe('Request API', () => {
       assert.equal(comp?.availableQuantity, 10);
     });
 
-    test('returns 400 when issueItems exceeds available stock', async () => {
+    test('issueItems above the requested quantity is clamped to the request', async () => {
       const item = await createComponent({
         name: 'Low Stock',
         totalQuantity: 5,
@@ -1746,7 +1747,7 @@ describe('Request API', () => {
       const req = await createRequest({
         userId: studentId,
         targetFacultyId: facultyId,
-        projectTitle: 'Exceed Stock Test',
+        projectTitle: 'Exceed Request Test',
         status: 'APPROVED',
         items: [{ componentId: item.id, quantity: 3 }],
       });
@@ -1757,12 +1758,15 @@ describe('Request API', () => {
         headers: { authorization: `Bearer ${adminToken}` },
         payload: {
           status: 'ISSUED',
-          issueItems: [{ componentId: item.id, quantity: 3 }],
+          issueItems: [{ componentId: item.id, quantity: 9 }],
         },
       });
 
-      assert.equal(response.statusCode, 400);
-      assert.ok(response.json().error.includes('insufficient quantity'));
+      assert.equal(response.statusCode, 200);
+      const updated = await findRequestById(req.id);
+      assert.equal(updated?.status, 'ISSUED');
+      assert.equal(updated?.items[0].fulfilledQuantity, 3);
+      assert.equal((await findComponentById(item.id))?.availableQuantity, 2);
     });
 
     test('returns 400 when returnItems exceeds fulfilled quantity', async () => {
@@ -1865,11 +1869,11 @@ describe('Request API', () => {
   });
 
   describe('Concurrent Issue and Return', () => {
-    test('two parallel PUT /requests/:id full ISSUED decrements stock exactly once', async () => {
+    test('two parallel PUT /requests/:id full ISSUED issues once and keeps the reservation', async () => {
       const item = await createComponent({
         name: 'Concurrent Full Issue Comp',
         totalQuantity: 20,
-        availableQuantity: 20,
+        availableQuantity: 10,
       });
       createdComponentIds.push(item.id);
 
@@ -1896,10 +1900,7 @@ describe('Request API', () => {
         }),
       ]);
 
-      for (const res of responses) {
-        assert.ok(res.statusCode === 200 || res.statusCode === 400);
-      }
-      assert.ok(responses.some((res) => res.statusCode === 200));
+      assert.deepEqual(responses.map((res) => res.statusCode).sort(), [200, 400]);
 
       const updatedReq = await findRequestById(req.id);
       assert.ok(updatedReq);
@@ -1910,11 +1911,11 @@ describe('Request API', () => {
       assert.equal(comp?.availableQuantity, 10);
     });
 
-    test('two parallel PUT /requests/:id partial ISSUED accumulates fulfilledQuantity and decrements stock properly', async () => {
+    test('two parallel PUT /requests/:id partial ISSUED lets one win and releases the remainder once', async () => {
       const item = await createComponent({
         name: 'Concurrent Partial Issue Comp',
         totalQuantity: 20,
-        availableQuantity: 20,
+        availableQuantity: 10,
       });
       createdComponentIds.push(item.id);
 
@@ -1926,7 +1927,7 @@ describe('Request API', () => {
         items: [{ componentId: item.id, quantity: 10 }],
       });
 
-      const [res1, res2] = await Promise.all([
+      const responses = await Promise.all([
         app.inject({
           method: 'PUT',
           url: `/requests/${req.id}`,
@@ -1947,23 +1948,22 @@ describe('Request API', () => {
         }),
       ]);
 
-      assert.equal(res1.statusCode, 200);
-      assert.equal(res2.statusCode, 200);
+      assert.deepEqual(responses.map((res) => res.statusCode).sort(), [200, 400]);
 
       const updatedReq = await findRequestById(req.id);
       assert.ok(updatedReq);
-      assert.equal(updatedReq.status, 'ISSUED');
-      assert.equal(updatedReq.items[0].fulfilledQuantity, 10);
+      assert.equal(updatedReq.status, 'PARTIALLY_ISSUED');
+      assert.equal(updatedReq.items[0].fulfilledQuantity, 5);
 
       const comp = await findComponentById(item.id);
-      assert.equal(comp?.availableQuantity, 10);
+      assert.equal(comp?.availableQuantity, 15);
     });
 
-    test('two parallel issueRequestTransaction direct calls with Promise.all decrements stock exactly once', async () => {
+    test('two parallel issueRequestTransaction direct calls issue exactly once', async () => {
       const item = await createComponent({
         name: 'Direct Concurrent Issue Comp',
         totalQuantity: 20,
-        availableQuantity: 20,
+        availableQuantity: 10,
       });
       createdComponentIds.push(item.id);
 
@@ -1975,10 +1975,13 @@ describe('Request API', () => {
         items: [{ componentId: item.id, quantity: 10 }],
       });
 
-      await Promise.all([
+      const results = await Promise.allSettled([
         RequestService.issueRequestTransaction(req),
         RequestService.issueRequestTransaction(req),
       ]);
+
+      assert.equal(results.filter((r) => r.status === 'fulfilled').length, 1);
+      assert.equal(results.filter((r) => r.status === 'rejected').length, 1);
 
       const updatedReq = await findRequestById(req.id);
       assert.ok(updatedReq);
@@ -2662,5 +2665,319 @@ describe('Fine finalization on return', () => {
 
     const updatedReq = await findRequestById(req.id);
     assert.equal(updatedReq?.fineSettledAt, null);
+  });
+});
+
+describe('Stock reservation', () => {
+  type Items = { componentId: string; quantity: number }[];
+
+  let laToken: string;
+  const reservedComponentIds: string[] = [];
+
+  const bearer = (token: string) => ({ authorization: `Bearer ${token}` });
+
+  async function makeComponent(name: string, totalQuantity: number, availableQuantity?: number) {
+    const item = await createComponent({
+      name: `${name} ${randomUUID()}`,
+      totalQuantity,
+      availableQuantity: availableQuantity ?? totalQuantity,
+    });
+    reservedComponentIds.push(item.id);
+    return item;
+  }
+
+  function submit(items: Items, token = studentToken) {
+    return app.inject({
+      method: 'POST',
+      url: '/requests',
+      headers: bearer(token),
+      payload: { items, targetFacultyId: facultyId, projectTitle: `Reserve ${randomUUID()}` },
+    });
+  }
+
+  function update(id: string, token: string, payload: Record<string, unknown>) {
+    return app.inject({ method: 'PUT', url: `/requests/${id}`, headers: bearer(token), payload });
+  }
+
+  async function submitApproved(items: Items) {
+    const created = await submit(items);
+    assert.equal(created.statusCode, 201);
+    const id = created.json().request.id as string;
+    const approved = await update(id, facultyToken, { status: 'APPROVED' });
+    assert.equal(approved.statusCode, 200);
+    return id;
+  }
+
+  async function availableOf(componentId: string) {
+    return (await findComponentById(componentId))?.availableQuantity;
+  }
+
+  beforeAll(async () => {
+    const { hash } = await import('bcryptjs');
+    const la = await createUser({
+      email: `la_${randomUUID()}@example.com`,
+      passwordHash: await hash('password123', 12),
+      name: 'LA User',
+      role: UserRole.LA,
+    });
+    createdOtherUserIds.push(la.id);
+    laToken = app.jwt.sign({ sub: la.id, role: la.role }, { expiresIn: '1h' });
+  });
+
+  beforeEach(async () => {
+    await deleteAllRequests();
+    reservedComponentIds.length = 0;
+  });
+
+  afterEach(async () => {
+    await deleteAllRequests();
+    await deleteComponents(reservedComponentIds);
+  });
+
+  test('POST /requests reserves the requested stock', async () => {
+    const item = await makeComponent('Reserve One', 10);
+
+    const response = await submit([{ componentId: item.id, quantity: 3 }]);
+
+    assert.equal(response.statusCode, 201);
+    const updated = await findComponentById(item.id);
+    assert.equal(updated?.availableQuantity, 7);
+    assert.equal(updated?.totalQuantity, 10);
+  });
+
+  test('POST /requests rolls back every item when one is short', async () => {
+    const plenty = await makeComponent('Plenty', 5);
+    const scarce = await makeComponent('Scarce', 2);
+
+    const response = await submit([
+      { componentId: plenty.id, quantity: 3 },
+      { componentId: scarce.id, quantity: 3 },
+    ]);
+
+    assert.equal(response.statusCode, 400);
+    assert.ok(response.json().error.includes('insufficient quantity'));
+    assert.equal(await availableOf(plenty.id), 5);
+    assert.equal(await availableOf(scarce.id), 2);
+    assert.equal((await db.select().from(request)).length, 0);
+  });
+
+  test('POST /requests with a duplicate componentId reserves nothing', async () => {
+    const item = await makeComponent('Duplicate Reserve', 10);
+
+    const response = await submit([
+      { componentId: item.id, quantity: 1 },
+      { componentId: item.id, quantity: 2 },
+    ]);
+
+    assert.equal(response.statusCode, 400);
+    assert.equal(await availableOf(item.id), 10);
+  });
+
+  test('DELETE /requests/:id releases the reserved stock', async () => {
+    const item = await makeComponent('Retract Release', 10);
+    const created = await submit([{ componentId: item.id, quantity: 4 }]);
+    assert.equal(created.statusCode, 201);
+    assert.equal(await availableOf(item.id), 6);
+
+    const response = await app.inject({
+      method: 'DELETE',
+      url: `/requests/${created.json().request.id}`,
+      headers: bearer(studentToken),
+    });
+
+    assert.equal(response.statusCode, 204);
+    assert.equal(await availableOf(item.id), 10);
+  });
+
+  test('PENDING to REJECTED releases the stock', async () => {
+    const item = await makeComponent('Reject Pending', 10);
+    const created = await submit([{ componentId: item.id, quantity: 4 }]);
+    const id = created.json().request.id as string;
+    assert.equal(await availableOf(item.id), 6);
+
+    const response = await update(id, facultyToken, { status: 'REJECTED' });
+
+    assert.equal(response.statusCode, 200);
+    assert.equal((await findRequestById(id))?.status, 'REJECTED');
+    assert.equal(await availableOf(item.id), 10);
+  });
+
+  test('PENDING to APPROVED keeps the stock reserved', async () => {
+    const item = await makeComponent('Approve Keeps', 10);
+
+    const id = await submitApproved([{ componentId: item.id, quantity: 4 }]);
+
+    assert.equal((await findRequestById(id))?.status, 'APPROVED');
+    assert.equal(await availableOf(item.id), 6);
+  });
+
+  test('APPROVED to REJECTED by Admin and LA restores the stock', async () => {
+    for (const token of [adminToken, laToken]) {
+      const item = await makeComponent('Reject Approved', 10);
+      const id = await submitApproved([{ componentId: item.id, quantity: 4 }]);
+      assert.equal(await availableOf(item.id), 6);
+
+      const response = await update(id, token, {
+        status: 'REJECTED',
+        rejectionReason: 'Out of stock after audit',
+      });
+
+      assert.equal(response.statusCode, 200);
+      assert.equal((await findRequestById(id))?.status, 'REJECTED');
+      assert.equal(await availableOf(item.id), 10);
+    }
+  });
+
+  test('APPROVED to REJECTED is forbidden for Student and Faculty', async () => {
+    const item = await makeComponent('Reject Forbidden', 10);
+    const id = await submitApproved([{ componentId: item.id, quantity: 4 }]);
+
+    for (const token of [studentToken, facultyToken]) {
+      const response = await update(id, token, {
+        status: 'REJECTED',
+        rejectionReason: 'Not allowed',
+      });
+      assert.equal(response.statusCode, 403);
+    }
+
+    assert.equal((await findRequestById(id))?.status, 'APPROVED');
+    assert.equal(await availableOf(item.id), 6);
+  });
+
+  test('APPROVED to REJECTED requires a rejectionReason', async () => {
+    const item = await makeComponent('Reject Reason', 10);
+    const id = await submitApproved([{ componentId: item.id, quantity: 4 }]);
+
+    for (const payload of [
+      { status: 'REJECTED' },
+      { status: 'REJECTED', rejectionReason: '   ' },
+    ]) {
+      const response = await update(id, adminToken, payload);
+      assert.equal(response.statusCode, 400);
+    }
+
+    assert.equal((await findRequestById(id))?.status, 'APPROVED');
+    assert.equal(await availableOf(item.id), 6);
+  });
+
+  test('partial issue releases the unissued remainder once and cannot be repeated', async () => {
+    const item = await makeComponent('One Shot', 10);
+    const id = await submitApproved([{ componentId: item.id, quantity: 5 }]);
+    assert.equal(await availableOf(item.id), 5);
+
+    const first = await update(id, adminToken, {
+      status: 'ISSUED',
+      issueItems: [{ componentId: item.id, quantity: 2 }],
+    });
+    assert.equal(first.statusCode, 200);
+    assert.equal((await findRequestById(id))?.status, 'PARTIALLY_ISSUED');
+    assert.equal(await availableOf(item.id), 8);
+
+    const second = await update(id, adminToken, {
+      status: 'ISSUED',
+      issueItems: [{ componentId: item.id, quantity: 3 }],
+    });
+    assert.equal(second.statusCode, 400);
+    assert.equal((await findRequestById(id))?.items[0].fulfilledQuantity, 2);
+    assert.equal(await availableOf(item.id), 8);
+  });
+
+  test('issuing nothing returns 400 and keeps the reservation', async () => {
+    const item = await makeComponent('Zero Issue', 10);
+    const id = await submitApproved([{ componentId: item.id, quantity: 3 }]);
+
+    const response = await update(id, adminToken, {
+      status: 'ISSUED',
+      issueItems: [{ componentId: randomUUID(), quantity: 1 }],
+    });
+
+    assert.equal(response.statusCode, 400);
+    assert.ok(response.json().error.includes('at least one item'));
+    assert.equal((await findRequestById(id))?.status, 'APPROVED');
+    assert.equal(await availableOf(item.id), 7);
+  });
+
+  test('expiry after a partial issue writes off only what was issued', async () => {
+    const item = await makeComponent('Expiry After Partial', 10);
+    const id = await submitApproved([{ componentId: item.id, quantity: 5 }]);
+
+    const issued = await update(id, adminToken, {
+      status: 'ISSUED',
+      issueItems: [{ componentId: item.id, quantity: 2 }],
+    });
+    assert.equal(issued.statusCode, 200);
+    assert.equal(await availableOf(item.id), 8);
+
+    await db
+      .update(request)
+      .set({ returnDueAt: new Date(Date.now() - 60 * 1000).toISOString() })
+      .where(eq(request.id, id));
+    const swept = await expireOverdueRequests();
+    assert.ok(swept.some((r) => r.id === id));
+
+    assert.equal((await findRequestById(id))?.items[0].writtenOffQuantity, 2);
+    const after = await findComponentById(item.id);
+    assert.equal(after?.totalQuantity, 8);
+    assert.equal(after?.availableQuantity, 8);
+  });
+
+  test('three POST /requests racing for limited stock never oversubscribe it', async () => {
+    const item = await makeComponent('Race Create', 5);
+
+    const responses = await Promise.all([
+      submit([{ componentId: item.id, quantity: 2 }]),
+      submit([{ componentId: item.id, quantity: 2 }]),
+      submit([{ componentId: item.id, quantity: 2 }]),
+    ]);
+
+    const codes = responses.map((res) => res.statusCode).sort();
+    assert.deepEqual(codes, [201, 201, 400]);
+    assert.equal(await availableOf(item.id), 1);
+    assert.equal((await db.select().from(request)).length, 2);
+  });
+
+  test('approve racing with retract leaves one consistent outcome', async () => {
+    const item = await makeComponent('Race Approve Retract', 10);
+    const created = await submit([{ componentId: item.id, quantity: 3 }]);
+    const id = created.json().request.id as string;
+
+    const [approveRes, deleteRes] = await Promise.all([
+      update(id, facultyToken, { status: 'APPROVED' }),
+      app.inject({ method: 'DELETE', url: `/requests/${id}`, headers: bearer(studentToken) }),
+    ]);
+
+    const row = await findRequestById(id);
+    if (row) {
+      assert.equal(approveRes.statusCode, 200);
+      assert.equal(deleteRes.statusCode, 400);
+      assert.equal(row.status, 'APPROVED');
+      assert.equal(await availableOf(item.id), 7);
+    } else {
+      assert.equal(deleteRes.statusCode, 204);
+      assert.ok([400, 404].includes(approveRes.statusCode));
+      assert.equal(await availableOf(item.id), 10);
+    }
+  });
+
+  test('issue racing with reject-approved leaves one consistent outcome', async () => {
+    const item = await makeComponent('Race Issue Reject', 10);
+    const id = await submitApproved([{ componentId: item.id, quantity: 3 }]);
+
+    const [issueRes, rejectRes] = await Promise.all([
+      update(id, adminToken, { status: 'ISSUED' }),
+      update(id, adminToken, { status: 'REJECTED', rejectionReason: 'Race' }),
+    ]);
+
+    const row = await findRequestById(id);
+    if (row?.status === 'ISSUED') {
+      assert.equal(issueRes.statusCode, 200);
+      assert.equal(rejectRes.statusCode, 400);
+      assert.equal(await availableOf(item.id), 7);
+    } else {
+      assert.equal(row?.status, 'REJECTED');
+      assert.equal(rejectRes.statusCode, 200);
+      assert.equal(issueRes.statusCode, 400);
+      assert.equal(await availableOf(item.id), 10);
+    }
   });
 });

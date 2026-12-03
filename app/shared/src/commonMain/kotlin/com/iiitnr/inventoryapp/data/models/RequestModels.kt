@@ -82,4 +82,5 @@ data class UpdateRequestStatusPayload(
     val lastRenewReason: String? = null,
     val issueItems: List<IssueItemPayload>? = null,
     val returnItems: List<ReturnItemPayload>? = null,
+    val rejectionReason: String? = null,
 )

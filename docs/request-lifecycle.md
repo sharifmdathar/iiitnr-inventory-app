@@ -7,21 +7,20 @@ submission to final return. The source of truth is the `RequestStatus` enum in
 
 ```mermaid
 stateDiagram-v2
-    [*] --> PENDING : Student creates a Request with Supervisor nomination
+    [*] --> PENDING : Student creates a Request with Supervisor nomination (stock is reserved)
 
-    PENDING --> REJECTED : Faculty or Admin disapproves Request
+    PENDING --> REJECTED : Faculty or Admin disapproves Request (reservation released)
     PENDING --> APPROVED : Faculty Supervisor approves Request
 
-    APPROVED --> ISSUED : Admin/LA hands over all components & deducts stock
-    APPROVED --> PARTIALLY_ISSUED : Admin/LA hands over some components (partial stock)
-    APPROVED --> REJECTED : Admin cancels/rejects the pickup
+    APPROVED --> ISSUED : Admin/LA hands over all components (reservation becomes the issue)
+    APPROVED --> PARTIALLY_ISSUED : Admin/LA hands over some components (unissued remainder released)
+    APPROVED --> REJECTED : Admin/LA rejects with a reason (reservation released)
 
     ISSUED --> RETURNED : Student returns all components & Admin/LA validates stock restock
     ISSUED --> PARTIALLY_RETURNED : Student returns some components (partial return)
     ISSUED --> EXPIRED : Return due date passed without return
     ISSUED --> REQUESTED_RENEW : Student requests extra time with reason
 
-    PARTIALLY_ISSUED --> ISSUED : Admin/LA hands over remaining components
     PARTIALLY_ISSUED --> PARTIALLY_RETURNED : Student returns some of the issued components
     PARTIALLY_ISSUED --> EXPIRED : Return due date passed without return
     PARTIALLY_ISSUED --> REQUESTED_RENEW : Student requests extra time with reason
@@ -49,11 +48,11 @@ stateDiagram-v2
 
 | Status | Meaning |
 |---|---|
-| `PENDING` | Submitted, waiting for the nominating faculty member to approve |
-| `APPROVED` | Approved, waiting for the lab to hand the items over |
+| `PENDING` | Submitted, waiting for the nominating faculty member to approve; the requested stock is already reserved |
+| `APPROVED` | Approved, waiting for the lab to hand the items over; the stock stays reserved |
 | `REJECTED` | Disapproved — terminal |
 | `ISSUED` | All items handed over; `returnDueAt` is set 30 days ahead |
-| `PARTIALLY_ISSUED` | Some items handed over; the rest are still pending |
+| `PARTIALLY_ISSUED` | Some items handed over; the unissued remainder was released back to stock and cannot be issued later |
 | `PARTIALLY_RETURNED` | Some items returned, others still outstanding |
 | `RETURNED` | All items returned and restocked — terminal |
 | `EXPIRED` | The due date passed without a full return |
@@ -62,6 +61,21 @@ stateDiagram-v2
 
 ## Key behaviours
 
+- **Stock reservation** — creating a request deducts the requested quantity from
+  `availableQuantity` straight away (`totalQuantity` is unchanged). The check
+  and the deduction run in one transaction that locks the components
+  `FOR UPDATE` in `id` order, so racing requests cannot oversubscribe stock.
+  If any item is short, the whole request fails with a 400 and nothing is
+  reserved. A request that lists the same component twice is rejected.
+- **Stock release** — a reservation is given back to `availableQuantity` when
+  the student retracts a `PENDING` request, when a `PENDING` request is
+  rejected, when an `APPROVED` request is rejected, and for the unissued
+  remainder of a partial issue. Each of these runs in a transaction that
+  locks the request and verifies its current status first, so two actions on
+  the same request cannot both succeed.
+- **Rejecting an approved request** — only Admin or LA can move `APPROVED` to
+  `REJECTED`, and they must give a non-empty `rejectionReason`. Students and
+  faculty get a 403.
 - **Return window** — `returnDueAt` is set 30 days after fulfilment
   (`REQUEST_RETURN_LIMIT_MS` in `backend/src/services/request-expiry.ts`).
 - **Expiry sweep** — a background job runs hourly
@@ -79,6 +93,10 @@ stateDiagram-v2
 - **Partial fulfilment** — every `RequestItem` tracks `quantity`,
   `fulfilledQuantity`, `returnedQuantity` and `writtenOffQuantity`, so stock
   stays correct across partial issues, partial returns and expiry write-offs.
+- **One-shot issue** — an issue is final. Whatever is not issued is released
+  immediately, so a `PARTIALLY_ISSUED` request cannot be issued again (400),
+  and issuing nothing at all is a 400 that leaves the reservation in place.
+  An expiry after a partial issue writes off only what was actually issued.
 
 ## Notifications
 

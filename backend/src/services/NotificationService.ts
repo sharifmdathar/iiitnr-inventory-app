@@ -36,6 +36,12 @@ export interface ShapedRequestForNotification {
   items?: { component: { name: string } | null }[];
 }
 
+/** Facts about a transition that the request row alone cannot tell. */
+export interface NotificationContext {
+  actorRole?: string;
+  rejectionReason?: string;
+}
+
 interface NotificationRecipient {
   id: string;
   type: NotificationTypeValue;
@@ -137,7 +143,23 @@ async function createNotifications(recipients: NotificationRecipient[], requestI
   }
 }
 
-function buildNotificationPlan(req: ShapedRequestForNotification): NotificationPlan {
+function rejectionBody(req: ShapedRequestForNotification, context?: NotificationContext): string {
+  const rejectedByStaff =
+    context?.actorRole === UserRole.ADMIN || context?.actorRole === UserRole.LA;
+  let rejector = 'the nominating faculty';
+  if (rejectedByStaff) {
+    rejector = 'the lab staff';
+  } else if (req.targetFaculty) {
+    rejector = req.targetFaculty.name ?? req.targetFaculty.email;
+  }
+  const reason = context?.rejectionReason ? ` Reason: ${context.rejectionReason}` : '';
+  return `${requestLabel(req)} was rejected by ${rejector}.${reason}`;
+}
+
+function buildNotificationPlan(
+  req: ShapedRequestForNotification,
+  context?: NotificationContext,
+): NotificationPlan {
   switch (req.status) {
     case RequestStatus.PENDING:
       return {
@@ -171,11 +193,7 @@ function buildNotificationPlan(req: ShapedRequestForNotification): NotificationP
         student: {
           type: NotificationType.REQUEST_REJECTED,
           title: 'Your request was rejected',
-          body: `${requestLabel(req)} was rejected by ${
-            req.targetFaculty
-              ? (req.targetFaculty.name ?? req.targetFaculty.email)
-              : 'the nominating faculty'
-          }.`,
+          body: rejectionBody(req, context),
         },
       };
 
@@ -303,9 +321,10 @@ async function applyNotificationPlan(
 export async function notifyRequestTransition(
   req: ShapedRequestForNotification,
   actorUserId?: string,
+  context?: NotificationContext,
 ): Promise<void> {
   try {
-    await applyNotificationPlan(buildNotificationPlan(req), req, actorUserId);
+    await applyNotificationPlan(buildNotificationPlan(req, context), req, actorUserId);
   } catch (err) {
     console.error('Failed to fan out request notifications:', err);
   }

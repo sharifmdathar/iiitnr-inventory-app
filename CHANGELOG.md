@@ -20,6 +20,14 @@ preserved; grouping the file the same way just makes it easier to read.
 -->
 # Changelog
 
+## Unreleased
+- new: Admins and LAs can reject an approved request, with a reason
+- improved: Stock is reserved as soon as a request is submitted, so the catalog no longer shows items that are already spoken for
+- improved: Retracting or rejecting a request, and any part of a request that is not issued, puts the stock straight back
+- improved: A partial issue is now final; the rest of the request is released instead of staying open
+- ui: The Issue button is disabled until at least one item is selected
+- fix: Two requests for the last units of a component can no longer both succeed
+
 ## 1.18.1
 - new: About & feedback in Profile Screen: reach the team, report bugs, request features, check for updates
 - new: Pay fines in the app: pay over UPI, submit your payment proof, and LAs verify it + you're notified of the decision

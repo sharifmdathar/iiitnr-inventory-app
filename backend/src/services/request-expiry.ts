@@ -5,6 +5,7 @@ import { logAudit } from '../utils/audit.js';
 import { AuditActionType, RequestStatus } from '../utils/enums.js';
 import type { RequestStatusValue } from '../utils/enums.js';
 import { HOURLY_SWEEP_INTERVAL_MS, startIntervalSweep } from '../utils/sweep.js';
+import { lockComponentsOrdered } from './RequestService.js';
 
 export const ACTIVE_LOAN_STATUSES: RequestStatusValue[] = [
   RequestStatus.ISSUED,
@@ -34,7 +35,8 @@ async function expireSingleRequest(requestId: string, nowIso: string): Promise<b
   const writeOffs: { componentId: string; quantity: number; componentName: string }[] = [];
 
   const didExpire = await db.transaction(async (tx) => {
-    // Lock order matches returnRequestTransaction: request -> items -> component.
+    // Lock order matches returnRequestTransaction: request -> items -> components
+    // (all of them at once, in ascending component id order).
     const [lockedRequest] = await tx
       .select({ id: request.id, status: request.status, returnDueAt: request.returnDueAt })
       .from(request)
@@ -52,21 +54,20 @@ async function expireSingleRequest(requestId: string, nowIso: string): Promise<b
       .orderBy(requestItem.id)
       .for('update');
 
+    const heldQuantity = (item: (typeof items)[number]) =>
+      (item.fulfilledQuantity ?? 0) - (item.returnedQuantity ?? 0) - (item.writtenOffQuantity ?? 0);
+
+    const lockedComponents = await lockComponentsOrdered(
+      tx,
+      items.filter((item) => heldQuantity(item) > 0).map((item) => item.componentId),
+    );
+
     for (const item of items) {
-      const outstanding = (item.fulfilledQuantity ?? 0) - (item.returnedQuantity ?? 0);
-      const held = outstanding - (item.writtenOffQuantity ?? 0);
+      const held = heldQuantity(item);
 
       if (held <= 0) continue;
 
-      const [lockedComponent] = await tx
-        .select({
-          id: component.id,
-          name: component.name,
-          totalQuantity: component.totalQuantity,
-        })
-        .from(component)
-        .where(eq(component.id, item.componentId))
-        .for('update');
+      const lockedComponent = lockedComponents.get(item.componentId);
 
       if (!lockedComponent) continue;
 

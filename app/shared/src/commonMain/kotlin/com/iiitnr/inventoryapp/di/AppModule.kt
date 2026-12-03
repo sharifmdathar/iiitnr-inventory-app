@@ -53,7 +53,7 @@ val storageModule =
 
 val viewModelModule =
     module {
-        viewModel { RequestsViewModel(get(), get(), get()) }
+        viewModel { RequestsViewModel(get(), get(), get(), get(), getOrNull()) }
         viewModel { FinesViewModel(get(), get(), get()) }
         viewModel { FinesAdminViewModel(get(), get()) }
         viewModel { FinesAdminStudentDetailViewModel(get(), get()) }
