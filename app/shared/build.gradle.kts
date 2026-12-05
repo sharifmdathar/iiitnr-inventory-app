@@ -296,6 +296,17 @@ dependencies {
     add("androidRuntimeClasspath", "org.jetbrains.compose.ui:ui-tooling:$composeVersion")
 }
 
+// Coil 3.6.3 still declares skiko 0.150.1, but Compose Multiplatform 1.13 resolves
+// 0.156.1. Drop Coil's stale declaration so the graph only asks for Compose's version
+// instead of flagging the mismatch.
+configurations.configureEach {
+    withDependencies {
+        filterIsInstance<org.gradle.api.artifacts.ExternalModuleDependency>()
+            .filter { it.group == "io.coil-kt.coil3" }
+            .forEach { it.exclude(group = "org.jetbrains.skiko", module = "skiko") }
+    }
+}
+
 tasks.withType<Test>().configureEach {
     jvmArgs("--enable-native-access=ALL-UNNAMED")
 }
