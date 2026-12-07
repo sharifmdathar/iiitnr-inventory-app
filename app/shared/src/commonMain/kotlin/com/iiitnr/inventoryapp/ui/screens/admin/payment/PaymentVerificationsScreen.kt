@@ -32,10 +32,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.iiitnr.inventoryapp.data.models.PaymentMethod
 import com.iiitnr.inventoryapp.data.models.PendingPaymentSummary
 import com.iiitnr.inventoryapp.ui.components.common.AppTopBar
 import com.iiitnr.inventoryapp.ui.components.common.NarrowContentWidth
 import com.iiitnr.inventoryapp.ui.components.common.handCursor
+import com.iiitnr.inventoryapp.ui.theme.LocalIsDarkTheme
+import com.iiitnr.inventoryapp.ui.theme.inventoryColors
 import com.iiitnr.inventoryapp.utils.formatDisplayDate
 import org.koin.compose.viewmodel.koinViewModel
 
@@ -203,15 +206,39 @@ private fun PendingPaymentHeader(payment: PendingPaymentSummary) {
 @Composable
 private fun PendingPaymentMeta(payment: PendingPaymentSummary) {
     Row(modifier = Modifier.fillMaxWidth()) {
-        Text(
-            text = "UTR: ${payment.utr ?: "—"}",
-            style = MaterialTheme.typography.labelMedium,
-            modifier = Modifier.weight(1f),
-        )
+        if (payment.method == PaymentMethod.CASH) {
+            Box(modifier = Modifier.weight(1f)) {
+                CashChip()
+            }
+        } else {
+            Text(
+                text = "UTR: ${payment.utr ?: "—"}",
+                style = MaterialTheme.typography.labelMedium,
+                modifier = Modifier.weight(1f),
+            )
+        }
         Text(
             text = formatDisplayDate(payment.submittedAt),
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+/** A cash hand-over has no UTR; say so instead of showing an empty field. */
+@Composable
+private fun CashChip() {
+    val color = MaterialTheme.inventoryColors.neutral
+    val isDark = LocalIsDarkTheme.current
+    Surface(
+        shape = RoundedCornerShape(6.dp),
+        color = color.copy(alpha = if (isDark) 0.24f else 0.14f),
+        contentColor = color,
+    ) {
+        Text(
+            text = "Cash",
+            style = MaterialTheme.typography.labelMedium,
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
         )
     }
 }

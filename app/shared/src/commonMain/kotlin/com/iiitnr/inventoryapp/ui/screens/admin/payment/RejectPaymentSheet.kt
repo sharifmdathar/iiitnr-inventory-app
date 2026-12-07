@@ -46,6 +46,7 @@ fun RejectPaymentSheet(
     onNotesChanged: (String) -> Unit,
     onSubmit: () -> Unit,
     onDismiss: () -> Unit,
+    reasons: List<PaymentRejectionReason> = PaymentRejectionReason.entries,
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -64,7 +65,11 @@ fun RejectPaymentSheet(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                ReasonDropdown(selectedReason = selectedReason, onSelect = onReasonSelected)
+                ReasonDropdown(
+                    selectedReason = selectedReason,
+                    reasons = reasons,
+                    onSelect = onReasonSelected,
+                )
                 NotesField(notes = notes, onChange = onNotesChanged)
                 if (actionError != null) {
                     Text(
@@ -94,6 +99,7 @@ fun RejectPaymentSheet(
 @Composable
 private fun ReasonDropdown(
     selectedReason: PaymentRejectionReason?,
+    reasons: List<PaymentRejectionReason>,
     onSelect: (PaymentRejectionReason?) -> Unit,
 ) {
     var expanded by remember { mutableStateOf(false) }
@@ -120,6 +126,7 @@ private fun ReasonDropdown(
             modifier = Modifier.exposedDropdownSize(matchAnchorWidth = true),
         ) {
             reasonLabels.forEach { (reason, label) ->
+                if (reason !in reasons) return@forEach
                 DropdownMenuItem(
                     text = { Text(label) },
                     onClick = {

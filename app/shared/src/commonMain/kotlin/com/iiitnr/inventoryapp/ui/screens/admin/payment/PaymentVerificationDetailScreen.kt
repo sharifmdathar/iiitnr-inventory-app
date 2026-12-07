@@ -42,6 +42,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.iiitnr.inventoryapp.data.models.PaymentDetail
 import com.iiitnr.inventoryapp.data.models.PaymentDetailAllocation
+import com.iiitnr.inventoryapp.data.models.PaymentMethod
 import com.iiitnr.inventoryapp.data.models.PaymentRejectionReason
 import com.iiitnr.inventoryapp.ui.components.common.AppTopBar
 import com.iiitnr.inventoryapp.ui.components.common.InventoryTable
@@ -225,12 +226,14 @@ private fun LoadedContent(
 ) {
     var rejectSheetVisible by remember { mutableStateOf(false) }
     var verifyConfirmVisible by remember { mutableStateOf(false) }
+    val isCash = detail.payment.method == PaymentMethod.CASH
 
     if (isExpanded) {
         LoadedExpanded(
             detail = detail,
             authToken = authToken,
             actionError = actionError,
+            isCash = isCash,
             onVerifyTap = { verifyConfirmVisible = true },
             onRejectTap = { rejectSheetVisible = true },
         )
@@ -239,6 +242,7 @@ private fun LoadedContent(
             detail = detail,
             authToken = authToken,
             actionError = actionError,
+            isCash = isCash,
             onVerifyTap = { verifyConfirmVisible = true },
             onRejectTap = { rejectSheetVisible = true },
         )
@@ -256,12 +260,14 @@ private fun LoadedContent(
                 rejectSheetVisible = false
             },
             onDismiss = { rejectSheetVisible = false },
+            reasons = rejectionReasonsFor(detail.payment.method),
         )
     }
 
     if (verifyConfirmVisible) {
         VerifyConfirmDialog(
             detail = detail,
+            isCash = isCash,
             onConfirm = {
                 verifyConfirmVisible = false
                 onVerify()
@@ -274,6 +280,7 @@ private fun LoadedContent(
 @Composable
 private fun VerifyConfirmDialog(
     detail: PaymentDetail,
+    isCash: Boolean,
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -291,7 +298,7 @@ private fun VerifyConfirmDialog(
         },
         confirmButton = {
             Button(onClick = onConfirm, modifier = Modifier.handCursor()) {
-                Text("Verify payment")
+                Text(if (isCash) "Confirm cash received" else "Verify payment")
             }
         },
         dismissButton = {
@@ -307,6 +314,7 @@ private fun LoadedExpanded(
     detail: PaymentDetail,
     authToken: String?,
     actionError: String?,
+    isCash: Boolean,
     onVerifyTap: () -> Unit,
     onRejectTap: () -> Unit,
 ) {
@@ -324,8 +332,12 @@ private fun LoadedExpanded(
             modifier = Modifier.weight(1f),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            SectionLabel("Payment proof")
-            ProofThumbnail(url = detail.payment.proofImageUrl, token = authToken)
+            if (isCash) {
+                CashHandoverNotice(amount = detail.payment.amount)
+            } else {
+                SectionLabel("Payment proof")
+                ProofThumbnail(url = detail.payment.proofImageUrl, token = authToken)
+            }
         }
         Column(
             modifier = Modifier.weight(1f),
@@ -335,6 +347,7 @@ private fun LoadedExpanded(
             AllocatedFinesCard(allocations = detail.allocations)
             ActionArea(
                 actionError = actionError,
+                isCash = isCash,
                 onVerifyTap = onVerifyTap,
                 onRejectTap = onRejectTap,
             )
@@ -347,6 +360,7 @@ private fun LoadedStacked(
     detail: PaymentDetail,
     authToken: String?,
     actionError: String?,
+    isCash: Boolean,
     onVerifyTap: () -> Unit,
     onRejectTap: () -> Unit,
 ) {
@@ -360,13 +374,30 @@ private fun LoadedStacked(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         PaymentSummaryCard(detail = detail)
-        SectionLabel("Payment proof")
-        ProofThumbnail(url = detail.payment.proofImageUrl, token = authToken)
+        if (isCash) {
+            CashHandoverNotice(amount = detail.payment.amount)
+        } else {
+            SectionLabel("Payment proof")
+            ProofThumbnail(url = detail.payment.proofImageUrl, token = authToken)
+        }
         AllocatedFinesCard(allocations = detail.allocations)
         ActionArea(
             actionError = actionError,
+            isCash = isCash,
             onVerifyTap = onVerifyTap,
             onRejectTap = onRejectTap,
+        )
+    }
+}
+
+/** The one thing an LA must check before confirming a cash payment. */
+@Composable
+private fun CashHandoverNotice(amount: Int) {
+    FlatCard(modifier = Modifier.fillMaxWidth()) {
+        Text(
+            text = "Confirm you have collected ₹$amount from this student.",
+            style = MaterialTheme.typography.bodyLarge,
+            modifier = Modifier.fillMaxWidth().padding(16.dp),
         )
     }
 }
@@ -383,6 +414,7 @@ private fun SectionLabel(text: String) {
 @Composable
 private fun ActionArea(
     actionError: String?,
+    isCash: Boolean,
     onVerifyTap: () -> Unit,
     onRejectTap: () -> Unit,
 ) {
@@ -407,7 +439,7 @@ private fun ActionArea(
             onClick = onVerifyTap,
             modifier = Modifier.weight(1f).handCursor(),
         ) {
-            Text("Verify payment")
+            Text(if (isCash) "Confirm cash received" else "Verify payment")
         }
     }
 }
@@ -428,7 +460,9 @@ private fun PaymentSummaryCard(detail: PaymentDetail) {
             )
             Spacer(Modifier.height(10.dp))
             DetailRow("Amount", "₹${detail.payment.amount}")
-            DetailRow("UTR", detail.payment.utr ?: "—")
+            if (detail.payment.method != PaymentMethod.CASH) {
+                DetailRow("UTR", detail.payment.utr ?: "—")
+            }
             DetailRow("Submitted", formatDisplayDate(detail.payment.submittedAt))
         }
     }

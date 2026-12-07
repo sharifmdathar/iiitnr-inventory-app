@@ -8,6 +8,7 @@ import androidx.lifecycle.viewModelScope
 import com.iiitnr.inventoryapp.data.api.PaymentApi
 import com.iiitnr.inventoryapp.data.models.AppHttpException
 import com.iiitnr.inventoryapp.data.models.PaymentDetail
+import com.iiitnr.inventoryapp.data.models.PaymentMethod
 import com.iiitnr.inventoryapp.data.models.PaymentRejectionReason
 import com.iiitnr.inventoryapp.data.storage.TokenManager
 import com.iiitnr.inventoryapp.utils.toAppError
@@ -34,6 +35,23 @@ sealed interface PaymentVerificationDetailUiState {
 
 private const val MAX_REJECT_NOTES = 500
 
+/**
+ * Rejection reasons that make sense for a payment method. UTR_NOT_FOUND and
+ * PROOF_UNCLEAR are UPI-specific judgements: a cash payment has neither a UTR
+ * nor a proof, and the backend rejects those codes for cash too.
+ */
+internal fun rejectionReasonsFor(method: PaymentMethod): List<PaymentRejectionReason> =
+    when (method) {
+        PaymentMethod.CASH ->
+            listOf(
+                PaymentRejectionReason.AMOUNT_MISMATCH,
+                PaymentRejectionReason.DUPLICATE_PAYMENT,
+                PaymentRejectionReason.OTHER,
+            )
+
+        PaymentMethod.UPI -> PaymentRejectionReason.entries
+    }
+
 class PaymentVerificationDetailViewModel(
     private val paymentId: String,
     private val tokenManager: TokenManager,
@@ -52,6 +70,13 @@ class PaymentVerificationDetailViewModel(
 
     val canReject: Boolean
         get() = selectedReason != null && notes.length <= MAX_REJECT_NOTES
+
+    /** Rejection reasons the loaded payment's method allows. */
+    val allowedRejectReasons: List<PaymentRejectionReason>
+        get() =
+            (uiState as? PaymentVerificationDetailUiState.Loaded)?.let {
+                rejectionReasonsFor(it.detail.payment.method)
+            } ?: PaymentRejectionReason.entries
 
     /** Session token stream; the screen uses it for the authenticated proof image. */
     val token: Flow<String?> get() = tokenManager.token
@@ -103,6 +128,7 @@ class PaymentVerificationDetailViewModel(
         val reason = selectedReason
         when {
             reason == null -> actionError = "Select a reason before rejecting."
+            reason !in allowedRejectReasons -> actionError = "That reason does not apply to this payment."
             !canReject -> actionError = "Notes must be $MAX_REJECT_NOTES characters or fewer."
             else -> submit { token, id -> api.rejectPayment(token, id, reason, notes) }
         }

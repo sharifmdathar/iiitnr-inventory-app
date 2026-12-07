@@ -9,6 +9,7 @@ import com.iiitnr.inventoryapp.data.models.Payment
 import com.iiitnr.inventoryapp.data.models.PaymentConfig
 import com.iiitnr.inventoryapp.data.models.PaymentDetail
 import com.iiitnr.inventoryapp.data.models.PaymentDetailAllocation
+import com.iiitnr.inventoryapp.data.models.PaymentMethod
 import com.iiitnr.inventoryapp.data.models.PaymentRejectionReason
 import com.iiitnr.inventoryapp.data.models.PaymentStatus
 import com.iiitnr.inventoryapp.data.models.PendingPaymentSummary
@@ -105,6 +106,44 @@ class PaymentVerificationViewModelTest {
         assertTrue(state.message.contains("already resolved"))
     }
 
+    @Test
+    fun rejectReasonsForCashExcludeUpiOnlyCodes() {
+        assertEquals(
+            listOf(
+                PaymentRejectionReason.AMOUNT_MISMATCH,
+                PaymentRejectionReason.DUPLICATE_PAYMENT,
+                PaymentRejectionReason.OTHER,
+            ),
+            rejectionReasonsFor(PaymentMethod.CASH),
+        )
+    }
+
+    @Test
+    fun rejectReasonsForUpiKeepEveryCode() {
+        assertEquals(PaymentRejectionReason.entries, rejectionReasonsFor(PaymentMethod.UPI))
+    }
+
+    @Test
+    fun allowedRejectReasonsFollowTheLoadedPaymentMethod() {
+        api.detailOverride = detail().copy(payment = payment().copy(method = PaymentMethod.CASH))
+
+        val viewModel = detailViewModel()
+
+        assertEquals(rejectionReasonsFor(PaymentMethod.CASH), viewModel.allowedRejectReasons)
+    }
+
+    @Test
+    fun rejectingWithAReasonTheMethodForbidsIsBlocked() {
+        api.detailOverride = detail().copy(payment = payment().copy(method = PaymentMethod.CASH))
+        val viewModel = detailViewModel()
+        viewModel.onReasonSelected(PaymentRejectionReason.UTR_NOT_FOUND)
+
+        viewModel.onRejectTapped()
+
+        assertFalse(api.rejectCalled)
+        assertTrue(viewModel.actionError!!.contains("does not apply"))
+    }
+
     private fun detailViewModel(): PaymentVerificationDetailViewModel =
         PaymentVerificationDetailViewModel(
             paymentId = "pay-1",
@@ -127,6 +166,7 @@ class PaymentVerificationViewModelTest {
 
     private class FakePaymentApi : PaymentApi(HttpClient {}, "http://localhost") {
         var pending: List<PendingPaymentSummary> = emptyList()
+        var detailOverride: PaymentDetail? = null
         var onVerify: (suspend () -> Unit)? = null
         var onReject: (suspend () -> Unit)? = null
         var rejectCalled = false
@@ -137,7 +177,7 @@ class PaymentVerificationViewModelTest {
         override suspend fun getPaymentForAdmin(
             token: String,
             paymentId: String,
-        ): PaymentDetail = detail()
+        ): PaymentDetail = detailOverride ?: detail()
 
         override suspend fun verifyPayment(
             token: String,
