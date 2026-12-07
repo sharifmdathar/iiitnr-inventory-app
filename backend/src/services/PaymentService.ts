@@ -725,13 +725,15 @@ export async function rejectPayment(
     newValues: { status: 'REJECTED', reasonCode, notes: updated.rejectionReason },
   });
 
-  const reasonLabel = PAYMENT_REJECTION_LABELS[reasonCode];
-  const notesSuffix = updated.rejectionReason ? ` ${updated.rejectionReason}.` : '';
+  const label = PAYMENT_REJECTION_LABELS[reasonCode];
+  const noteText = updated.rejectionReason ?? '';
+  const reason = [label.trim(), noteText.trim()].filter(Boolean).join(' — ').replace(/\.+$/, '');
+  const reasonClause = reason ? `: ${reason}.` : '.';
   await createNotification({
     recipientId: updated.userId,
     type: NotificationType.PAYMENT_REJECTED,
     title: 'Payment rejected',
-    body: `Your payment of ₹${updated.amount} was rejected: ${reasonLabel}.${notesSuffix} You can start a new payment.`,
+    body: `Your payment of ₹${updated.amount} was rejected${reasonClause} You can start a new payment.`,
   });
 
   return updated;

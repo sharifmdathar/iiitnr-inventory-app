@@ -1282,8 +1282,10 @@ describe('POST /payments/admin/:id/reject', () => {
     assert.equal(rows.length, 1);
     assert.equal(rows[0].type, NotificationType.PAYMENT_REJECTED);
     assert.equal(rows[0].title, 'Payment rejected');
-    assert.ok(rows[0].body?.includes('payment proof was unclear'));
-    assert.ok(rows[0].body?.includes('Screenshot too blurry'));
+    assert.equal(
+      rows[0].body,
+      'Your payment of ₹12 was rejected: payment proof was unclear — Screenshot too blurry. You can start a new payment.',
+    );
   });
 });
 
