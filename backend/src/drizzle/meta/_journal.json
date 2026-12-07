@@ -120,6 +120,13 @@
       "when": 1795292279459,
       "tag": "0017_backfill_fine_finalized",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1796663371380,
+      "tag": "0018_careful_pete_wisdom",
+      "breakpoints": true
     }
   ]
 }

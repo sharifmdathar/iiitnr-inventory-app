@@ -5,6 +5,7 @@ import { join, resolve as pathResolve, sep } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { isAdminOrLA, requireAdminOrLA, requireAuth } from '../middleware/auth.js';
 import {
+  cancelPayment,
   createPaymentIntent,
   getPaymentById,
   getPaymentConfig,
@@ -12,6 +13,7 @@ import {
   listMyPayments,
   listPendingForAdmin,
   rejectPayment,
+  submitCashPayment,
   submitPayment,
   toPaymentDto,
   verifyPayment,
@@ -348,6 +350,28 @@ const paymentsRoutes: FastifyPluginCallback = (app, _opts, done) => {
     },
     (req, reply) => handleSubmit(req, reply),
   );
+
+  // Cash hand-over at the office: no UTR, no proof upload, so no upload rate
+  // bucket. Owner-only; the service enforces PENDING before flipping.
+  app.post('/:id/submit-cash', { preHandler: requireAuth }, async (req, reply) => {
+    const { id } = req.params as { id?: string };
+    if (!id) {
+      return reply.code(400).send({ error: 'payment id is required' });
+    }
+    const updated = await submitCashPayment(id, getCurrentUserId(req));
+    return reply.send({ payment: toPaymentDto(updated) });
+  });
+
+  // Cancels a SUBMITTED cash payment (never allowed once money could be in
+  // flight): deletes the row and frees the one-active-per-student slot.
+  app.post('/:id/cancel', { preHandler: requireAuth }, async (req, reply) => {
+    const { id } = req.params as { id?: string };
+    if (!id) {
+      return reply.code(400).send({ error: 'payment id is required' });
+    }
+    await cancelPayment(id, getCurrentUserId(req));
+    return reply.send({ ok: true });
+  });
 
   done();
 };

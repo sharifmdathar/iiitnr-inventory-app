@@ -41,6 +41,11 @@ export const PaymentRejectionReason = {
   OTHER: 'OTHER',
 } as const;
 
+export const PaymentMethod = {
+  UPI: 'UPI',
+  CASH: 'CASH',
+} as const;
+
 export const AuditActionType = {
   CREATE: 'CREATE',
   UPDATE: 'UPDATE',
@@ -58,11 +63,13 @@ export type LocationValue = (typeof Location)[keyof typeof Location];
 export type AuditActionTypeValue = (typeof AuditActionType)[keyof typeof AuditActionType];
 export type PaymentRejectionReasonValue =
   (typeof PaymentRejectionReason)[keyof typeof PaymentRejectionReason];
+export type PaymentMethodValue = (typeof PaymentMethod)[keyof typeof PaymentMethod];
 
 export const requestStatusValues = Object.values(RequestStatus);
 export const categoryValues = Object.values(ComponentCategory);
 export const userRoleValues = Object.values(UserRole);
 export const paymentRejectionReasonValues = Object.values(PaymentRejectionReason);
+export const paymentMethodValues = Object.values(PaymentMethod);
 
 const locationEnumValues = Object.values(Location);
 export const locationValues = locationEnumValues.map((v) => v.replace(/_/g, ' '));

@@ -172,6 +172,22 @@ function submit(token: string, paymentId: string, parts: Parameters<typeof build
   });
 }
 
+function submitCash(token: string, paymentId: string) {
+  return app.inject({
+    method: 'POST',
+    url: `/payments/${paymentId}/submit-cash`,
+    headers: { authorization: `Bearer ${token}` },
+  });
+}
+
+function cancel(token: string, paymentId: string) {
+  return app.inject({
+    method: 'POST',
+    url: `/payments/${paymentId}/cancel`,
+    headers: { authorization: `Bearer ${token}` },
+  });
+}
+
 async function getPaymentRow(id: string) {
   const [row] = await db.select().from(payment).where(eq(payment.id, id)).limit(1);
   return row ?? null;
@@ -234,6 +250,20 @@ async function seedSubmittedPayment(amounts: number[], utr = '100000000001') {
   ]);
   assert.equal(submitted.statusCode, 200);
   return { paymentId, fines, submittedAt: submitted.json().payment.submittedAt as string };
+}
+
+/** Seeds a real intent + cash submission so allocations are present. */
+async function seedCashSubmittedPayment(amounts: number[]) {
+  const fines = [];
+  for (const amount of amounts) {
+    fines.push(await seedFine(studentId, amount));
+  }
+  const intent = await createIntent(studentToken);
+  assert.equal(intent.statusCode, 200);
+  const paymentId = intent.json().payment.id as string;
+  const submitted = await submitCash(studentToken, paymentId);
+  assert.equal(submitted.statusCode, 200);
+  return { paymentId, fines };
 }
 
 /**
@@ -1209,6 +1239,24 @@ describe('GET /payments/admin/pending', () => {
     assert.equal(response.statusCode, 200);
     assert.deepEqual(response.json(), { payments: [] });
   });
+
+  test('summaries carry the payment method (UPI vs CASH)', async () => {
+    const upi = await seedSubmittedRowDirect(10, '100000000211');
+    await seedFine(otherStudentId, 20);
+    const intent = await createIntent(otherStudentToken);
+    assert.equal(intent.statusCode, 200);
+    const cashPaymentId = intent.json().payment.id as string;
+    assert.equal((await submitCash(otherStudentToken, cashPaymentId)).statusCode, 200);
+
+    const response = await getAdminPending(laToken);
+
+    assert.equal(response.statusCode, 200);
+    const byId = new Map(
+      response.json().payments.map((row: { id: string; method: string }) => [row.id, row.method]),
+    );
+    assert.equal(byId.get(upi.paymentId), 'UPI');
+    assert.equal(byId.get(cashPaymentId), 'CASH');
+  });
 });
 
 describe('GET /payments/admin/:id', () => {
@@ -1453,5 +1501,242 @@ describe('GET /payments/:id/proof (S1)', () => {
     const response = await app.inject({ method: 'GET', url: `/payments/${paymentId}/proof` });
 
     assert.equal(response.statusCode, 401);
+  });
+});
+
+describe('POST /payments/:id/submit-cash', () => {
+  test('a student submits their PENDING payment as cash: no UTR, no proof', async () => {
+    const fine = await seedFine(studentId, 20);
+    const intent = await createIntent(studentToken);
+    const paymentId = intent.json().payment.id as string;
+
+    const response = await submitCash(studentToken, paymentId);
+
+    assert.equal(response.statusCode, 200);
+    const submitted = response.json().payment;
+    assert.equal(submitted.status, 'SUBMITTED');
+    assert.equal(submitted.method, 'CASH');
+    assert.equal(submitted.utr, null);
+    assert.equal(submitted.proofImageUrl, null);
+    assert.ok(submitted.submittedAt);
+
+    const stored = await getPaymentRow(paymentId);
+    assert.equal(stored?.status, 'SUBMITTED');
+    assert.equal(stored?.method, 'CASH');
+    assert.equal(stored?.utr, null);
+    assert.equal(stored?.proofFileName, null);
+
+    // Allocations are preserved and the fine stays unsettled until an LA
+    // confirms the hand-over.
+    const allocations = await db
+      .select()
+      .from(paymentAllocation)
+      .where(eq(paymentAllocation.paymentId, paymentId));
+    assert.equal(allocations.length, 1);
+    assert.equal(allocations[0].requestId, fine.id);
+    assert.equal((await getRequestRow(fine.id))?.fineSettledAt, null);
+  });
+
+  test("a student cannot submit another student's payment as cash (403)", async () => {
+    await seedFine(studentId, 20);
+    const intent = await createIntent(studentToken);
+    const paymentId = intent.json().payment.id as string;
+
+    const response = await submitCash(otherStudentToken, paymentId);
+
+    assert.equal(response.statusCode, 403);
+    assert.equal((await getPaymentRow(paymentId))?.status, 'PENDING');
+  });
+
+  test('submit-cash for a missing payment returns 404', async () => {
+    const response = await submitCash(studentToken, randomUUID());
+
+    assert.equal(response.statusCode, 404);
+    assert.equal(response.json().code, 'NOT_FOUND');
+  });
+
+  test('submit-cash on a non-PENDING payment returns 409 PAYMENT_NOT_PENDING', async () => {
+    // Already SUBMITTED (cash), VERIFIED and REJECTED are all final.
+    const { paymentId } = await seedCashSubmittedPayment([10]);
+    const verified = await seedPaymentWithStatus('VERIFIED');
+    const rejected = await seedPaymentWithStatus('REJECTED');
+
+    for (const id of [paymentId, verified.id, rejected.id]) {
+      const response = await submitCash(studentToken, id);
+
+      assert.equal(response.statusCode, 409);
+      assert.equal(response.json().code, 'PAYMENT_NOT_PENDING');
+    }
+
+    // A SUBMITTED UPI payment is just as final for the cash path. (A second
+    // student, because one active payment per student rules out seeding both
+    // kinds for the same one.)
+    await seedFine(otherStudentId, 10);
+    const intent = await createIntent(otherStudentToken);
+    const upiPaymentId = intent.json().payment.id as string;
+    const submitted = await submit(otherStudentToken, upiPaymentId, [
+      { name: 'utr', value: '100000000401' },
+      proofPart(),
+    ]);
+    assert.equal(submitted.statusCode, 200);
+
+    const response = await submitCash(otherStudentToken, upiPaymentId);
+    assert.equal(response.statusCode, 409);
+    assert.equal(response.json().code, 'PAYMENT_NOT_PENDING');
+  });
+});
+
+describe('cash payment verification', () => {
+  test('verifying a cash payment settles the allocated fines and notifies the student', async () => {
+    const { paymentId, fines } = await seedCashSubmittedPayment([20, 30]);
+
+    const response = await verify(laToken, paymentId);
+
+    assert.equal(response.statusCode, 200);
+    assert.equal(response.json().payment.status, 'VERIFIED');
+    for (const fine of fines) {
+      assert.ok((await getRequestRow(fine.id))?.fineSettledAt);
+    }
+    const rows = await db
+      .select()
+      .from(notification)
+      .where(eq(notification.recipientId, studentId));
+    assert.equal(rows.length, 1);
+    assert.equal(rows[0].type, NotificationType.PAYMENT_VERIFIED);
+  });
+
+  test('the method shows up in /payments/mine and /payments/admin/:id', async () => {
+    const { paymentId } = await seedCashSubmittedPayment([20]);
+
+    const mine = await getMine(studentToken);
+    assert.equal(mine.json().payments[0].method, 'CASH');
+
+    const detail = await getAdminDetail(laToken, paymentId);
+    assert.equal(detail.json().payment.method, 'CASH');
+  });
+});
+
+describe('POST /payments/:id/cancel', () => {
+  test('a student can cancel their SUBMITTED cash payment', async () => {
+    const fine = await seedFine(studentId, 20);
+    const intent = await createIntent(studentToken);
+    const paymentId = intent.json().payment.id as string;
+    assert.equal((await submitCash(studentToken, paymentId)).statusCode, 200);
+
+    const response = await cancel(studentToken, paymentId);
+
+    assert.equal(response.statusCode, 200);
+    assert.deepEqual(response.json(), { ok: true });
+
+    // Row deleted; allocations cascade with it; the fine itself is untouched.
+    assert.equal(await getPaymentRow(paymentId), null);
+    const allocations = await db
+      .select()
+      .from(paymentAllocation)
+      .where(eq(paymentAllocation.paymentId, paymentId));
+    assert.equal(allocations.length, 0);
+    assert.equal((await getRequestRow(fine.id))?.fineSettledAt, null);
+
+    // The one-active-per-student slot is freed: a new intent works immediately.
+    const retry = await createIntent(studentToken);
+    assert.equal(retry.statusCode, 200);
+    assert.equal(retry.json().payment.status, 'PENDING');
+  });
+
+  test('cancel writes a DELETE audit entry', async () => {
+    const { paymentId } = await seedCashSubmittedPayment([20]);
+
+    const response = await cancel(studentToken, paymentId);
+
+    assert.equal(response.statusCode, 200);
+    const logs = await db
+      .select()
+      .from(auditLog)
+      .where(and(eq(auditLog.entityType, 'Payment'), eq(auditLog.entityId, paymentId)));
+    assert.equal(logs.length, 1);
+    assert.equal(logs[0].action, 'DELETE');
+    assert.equal(logs[0].userId, studentId);
+    assert.deepEqual(JSON.parse(logs[0].oldValues ?? '{}'), {
+      status: 'SUBMITTED',
+      amount: 20,
+      method: 'CASH',
+    });
+  });
+
+  test('cancelling a PENDING payment returns 409 PAYMENT_NOT_CANCELLABLE', async () => {
+    await seedFine(studentId, 20);
+    const intent = await createIntent(studentToken);
+    const paymentId = intent.json().payment.id as string;
+
+    const response = await cancel(studentToken, paymentId);
+
+    assert.equal(response.statusCode, 409);
+    assert.equal(response.json().code, 'PAYMENT_NOT_CANCELLABLE');
+    assert.equal((await getPaymentRow(paymentId))?.status, 'PENDING');
+  });
+
+  test('cancelling a SUBMITTED UPI payment returns 409 PAYMENT_NOT_CANCELLABLE', async () => {
+    // Money may be in flight for a UPI payment: only cash can be cancelled.
+    const { paymentId } = await seedSubmittedPayment([20]);
+
+    const response = await cancel(studentToken, paymentId);
+
+    assert.equal(response.statusCode, 409);
+    assert.equal(response.json().code, 'PAYMENT_NOT_CANCELLABLE');
+    assert.equal((await getPaymentRow(paymentId))?.status, 'SUBMITTED');
+  });
+
+  test('cancelling a VERIFIED or REJECTED payment returns 409 PAYMENT_NOT_CANCELLABLE', async () => {
+    for (const status of ['VERIFIED', 'REJECTED'] as const) {
+      const seeded = await seedPaymentWithStatus(status);
+
+      const response = await cancel(studentToken, seeded.id);
+
+      assert.equal(response.statusCode, 409);
+      assert.equal(response.json().code, 'PAYMENT_NOT_CANCELLABLE');
+      assert.equal((await getPaymentRow(seeded.id))?.status, status);
+    }
+  });
+
+  test("a student cannot cancel another student's payment (403)", async () => {
+    const { paymentId } = await seedCashSubmittedPayment([20]);
+
+    const response = await cancel(otherStudentToken, paymentId);
+
+    assert.equal(response.statusCode, 403);
+    assert.equal((await getPaymentRow(paymentId))?.status, 'SUBMITTED');
+  });
+
+  test('cancel on a missing payment returns 404', async () => {
+    const response = await cancel(studentToken, randomUUID());
+
+    assert.equal(response.statusCode, 404);
+    assert.equal(response.json().code, 'NOT_FOUND');
+  });
+});
+
+describe('rejecting cash payments', () => {
+  test('UTR_NOT_FOUND and PROOF_UNCLEAR are rejected with 400 for cash', async () => {
+    const { paymentId } = await seedCashSubmittedPayment([20]);
+
+    for (const reasonCode of ['UTR_NOT_FOUND', 'PROOF_UNCLEAR'] as const) {
+      const response = await reject(laToken, paymentId, { reasonCode });
+
+      assert.equal(response.statusCode, 400);
+      assert.equal(response.json().error, 'invalid reasonCode');
+      assert.equal((await getPaymentRow(paymentId))?.status, 'SUBMITTED');
+    }
+  });
+
+  test('AMOUNT_MISMATCH, DUPLICATE_PAYMENT and OTHER work for cash', async () => {
+    for (const reasonCode of ['AMOUNT_MISMATCH', 'DUPLICATE_PAYMENT', 'OTHER'] as const) {
+      const { paymentId } = await seedCashSubmittedPayment([20]);
+
+      const response = await reject(laToken, paymentId, { reasonCode });
+
+      assert.equal(response.statusCode, 200);
+      assert.equal(response.json().payment.status, 'REJECTED');
+      assert.equal((await getPaymentRow(paymentId))?.rejectionReasonCode, reasonCode);
+    }
   });
 });

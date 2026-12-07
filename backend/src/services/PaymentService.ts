@@ -3,7 +3,7 @@ import { db } from '../drizzle/db.js';
 import { payment, paymentAllocation, request, user } from '../drizzle/schema.js';
 import { logAudit } from '../utils/audit.js';
 import { AuditActionType, paymentRejectionReasonValues } from '../utils/enums.js';
-import type { PaymentRejectionReasonValue } from '../utils/enums.js';
+import type { PaymentMethodValue, PaymentRejectionReasonValue } from '../utils/enums.js';
 import { DomainError, ForbiddenError, NotFoundError } from '../utils/errors.js';
 import { createNotification, NotificationType } from './NotificationService.js';
 
@@ -21,6 +21,7 @@ export interface PendingPaymentSummary {
   studentName: string | null;
   studentEmail: string;
   amount: number;
+  method: PaymentMethodValue;
   utr: string | null;
   submittedAt: string | null;
 }
@@ -395,6 +396,7 @@ export function submitPayment(
         .update(payment)
         .set({
           status: 'SUBMITTED',
+          method: 'UPI',
           utr,
           proofFileName,
           submittedAt: new Date().toISOString(),
@@ -417,6 +419,91 @@ export function submitPayment(
 }
 
 /**
+ * Marks a PENDING payment as a cash payment the student will hand over at the
+ * office. No UTR or proof is required: the LA confirms receipt of the cash
+ * itself. Ownership is checked before status, matching submitPayment.
+ */
+export function submitCashPayment(paymentId: string, userId: string): Promise<PaymentRecord> {
+  return db.transaction(async (tx) => {
+    const [locked] = await tx.select().from(payment).where(eq(payment.id, paymentId)).for('update');
+
+    if (!locked) {
+      throw new NotFoundError('Payment', paymentId);
+    }
+
+    // Check ownership before status so probing another student's id does not
+    // reveal whether it is pending, submitted, or verified.
+    if (locked.userId !== userId) {
+      throw new ForbiddenError('forbidden: payment belongs to another user');
+    }
+
+    if (locked.status !== 'PENDING') {
+      throw new DomainError(409, 'payment_not_pending', 'PAYMENT_NOT_PENDING');
+    }
+
+    const [updated] = await tx
+      .update(payment)
+      .set({
+        status: 'SUBMITTED',
+        method: 'CASH',
+        utr: null,
+        proofFileName: null,
+        submittedAt: new Date().toISOString(),
+      })
+      .where(eq(payment.id, paymentId))
+      .returning();
+
+    if (!updated) {
+      throw new Error('failed to submit payment');
+    }
+
+    return updated;
+  });
+}
+
+/**
+ * Cancels a cash payment the student submitted but has not yet handed over.
+ * Only a SUBMITTED cash payment can be cancelled: money is never in flight
+ * for one, and the row delete frees the one-active-per-student slot so the
+ * student can immediately start a new payment. Allocations cascade with the
+ * payment row. Row-locked so a concurrent verify wins cleanly: verify first
+ * and the cancel gets 409; cancel first and verify gets 404.
+ */
+export async function cancelPayment(paymentId: string, userId: string): Promise<PaymentRecord> {
+  const deleted = await db.transaction(async (tx) => {
+    const [locked] = await tx.select().from(payment).where(eq(payment.id, paymentId)).for('update');
+
+    if (!locked) {
+      throw new NotFoundError('Payment', paymentId);
+    }
+
+    // Check ownership before status so probing another student's id does not
+    // reveal whether it is cancellable.
+    if (locked.userId !== userId) {
+      throw new ForbiddenError('forbidden: payment belongs to another user');
+    }
+
+    if (locked.status !== 'SUBMITTED' || locked.method !== 'CASH') {
+      throw new DomainError(409, 'payment_not_cancellable', 'PAYMENT_NOT_CANCELLABLE');
+    }
+
+    await tx.delete(payment).where(eq(payment.id, paymentId));
+
+    return locked;
+  });
+
+  await logAudit({
+    userId,
+    action: AuditActionType.DELETE,
+    entityType: 'Payment',
+    entityId: deleted.id,
+    oldValues: { status: deleted.status, amount: deleted.amount, method: deleted.method },
+  });
+
+  return deleted;
+}
+
+/**
  * Pending-verification queue for LA/admin. Oldest submission first so the
  * queue is fair. Proof and allocations are intentionally omitted; the LA
  * loads those on the detail endpoint.
@@ -429,6 +516,7 @@ export function listPendingForAdmin(): Promise<PendingPaymentSummary[]> {
       studentName: user.name,
       studentEmail: user.email,
       amount: payment.amount,
+      method: payment.method,
       utr: payment.utr,
       submittedAt: payment.submittedAt,
     })
@@ -602,6 +690,11 @@ export async function rejectPayment(
     }
     if (!paymentRejectionReasonValues.includes(reasonCode)) {
       throw new DomainError(400, 'invalid rejection reason', 'INVALID_REJECTION_REASON');
+    }
+    // UTR_NOT_FOUND and PROOF_UNCLEAR are UPI-specific judgements; a cash
+    // payment has neither a UTR nor a proof to inspect.
+    if (locked.method === 'CASH' && ['UTR_NOT_FOUND', 'PROOF_UNCLEAR'].includes(reasonCode)) {
+      throw new DomainError(400, 'invalid reasonCode', 'INVALID_REJECTION_REASON');
     }
 
     const trimmedNotes = notes?.trim() || null;

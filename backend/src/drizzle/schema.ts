@@ -47,6 +47,7 @@ export const paymentRejectionReason = pgEnum('PaymentRejectionReason', [
   'DUPLICATE_PAYMENT',
   'OTHER',
 ]);
+export const paymentMethod = pgEnum('PaymentMethod', ['UPI', 'CASH']);
 
 export const prismaMigrations = pgTable('_prisma_migrations', {
   id: varchar({ length: 36 }).primaryKey().notNull(),
@@ -337,6 +338,7 @@ export const payment = pgTable(
     userId: text().notNull(),
     amount: integer().notNull(),
     status: paymentStatus().default('PENDING').notNull(),
+    method: paymentMethod().default('UPI').notNull(),
     utr: text(),
     proofFileName: text(),
     createdAt: timestamp({ precision: 3, mode: 'string' })
