@@ -15,6 +15,7 @@ val versionFile = rootProject.layout.projectDirectory.file("../VERSION")
 val generatedVersionDir = layout.buildDirectory.dir("generated/source/appVersion/commonMain/kotlin")
 
 val isDebugBuild = (project.findProperty("appDebug") as String?)?.toBoolean() ?: false
+val devPort = (project.findProperty("devPort") as String?) ?: "4000"
 val generatedBuildFlagsDir =
     layout.buildDirectory.dir("generated/source/buildFlags/commonMain/kotlin")
 val changelogFile = rootProject.layout.projectDirectory.file("../CHANGELOG.md")
@@ -25,9 +26,11 @@ val generateBuildFlagsKt =
         description = "Generates BuildFlags for the App"
         group = "build"
         val debug = isDebugBuild
+        val port = devPort
         val outputDir = generatedBuildFlagsDir.get().asFile
 
         inputs.property("isDebug", debug)
+        inputs.property("devPort", port)
         outputs.dir(outputDir)
 
         doLast {
@@ -40,6 +43,7 @@ val generateBuildFlagsKt =
 
                 internal object BuildFlags {
                     const val IS_DEBUG = $debug
+                    const val DEV_PORT = "$port"
                 }
                 """.trimIndent() + "\n",
             )

@@ -21,7 +21,7 @@ import kotlinx.serialization.json.Json
 
 expect fun createHttpClient(block: HttpClientConfig<*>.() -> Unit = {}): HttpClient
 
-internal const val LOCAL_DEV_BASE_URL = "http://localhost:4000"
+internal const val LOCAL_DEV_BASE_URL = "http://localhost:${BuildFlags.DEV_PORT}"
 
 expect fun devBaseUrl(): String
 

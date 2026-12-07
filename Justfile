@@ -28,9 +28,10 @@ update-deps:
     cd {{backend}} && bun update --latest && bun install
     just test
 
+# Start the backend dev server; optional host port when 4000 is taken (just dev 4005)
 [group('dev')]
-dev:
-    cd {{backend}} && bun run dev
+dev port="4000":
+    cd {{backend}} && PORT={{port}} bun run dev
 
 [group('dev')]
 up:
@@ -145,30 +146,35 @@ gen-schema:
 check-schema:
     cd {{backend}} && bun run scripts/generate-schema-docs.ts --check
 
-web:
-    cd {{app}} && {{gradle}} :web:wasmJsBrowserDevelopmentRun -PappDebug=true
+# Run the web dev build against the dev backend; optional host port (just web 4005)
+web port="4000":
+    cd {{app}} && {{gradle}} :web:wasmJsBrowserDevelopmentRun -PappDebug=true -PdevPort={{port}}
 
+# Run the desktop app against the dev backend; optional host port (just desk 4005)
 [unix]
-desk:
-    cd {{app}} && _JAVA_AWT_WM_NONREPARENTING=1 {{gradle}} desktop:run -PappDebug=true
+desk port="4000":
+    cd {{app}} && _JAVA_AWT_WM_NONREPARENTING=1 {{gradle}} desktop:run -PappDebug=true -PdevPort={{port}}
 
+# Run the desktop app against the dev backend; optional host port (just desk 4005)
 [windows]
-desk:
-    cd {{app}} && {{gradle}} desktop:run -PappDebug=true
+desk port="4000":
+    cd {{app}} && {{gradle}} desktop:run -PappDebug=true -PdevPort={{port}}
 
+# Build/install/launch the Android app; optional HOST backend port (just andro 4005)
 [unix]
-andro:
+andro port="4000":
     rm -f {{app}}/android/build/outputs/apk/debug/com.iiitnr.inventoryapp-*.apk
     cd {{app}} && {{gradle}} assembleDebug -PappDebug=true
-    adb reverse tcp:4000 tcp:4000
+    adb reverse tcp:4000 tcp:{{port}}
     adb install --no-streaming -r {{app}}/android/build/outputs/apk/debug/com.iiitnr.inventoryapp-*.apk
     adb shell am start -n com.iiitnr.inventoryapp.debug/com.iiitnr.inventoryapp.MainActivity
 
+# Build/install/launch the Android app; optional HOST backend port (just andro 4005)
 [windows]
-andro:
+andro port="4000":
     del /q {{app}}\android\build\outputs\apk\debug\com.iiitnr.inventoryapp-*.apk 2>nul
     cd {{app}} && {{gradle}} assembleDebug -PappDebug=true
-    adb reverse tcp:4000 tcp:4000
+    adb reverse tcp:4000 tcp:{{port}}
     for %%f in ({{app}}\android\build\outputs\apk\debug\com.iiitnr.inventoryapp-*.apk) do adb install --no-streaming -r %%f
     adb shell am start -n com.iiitnr.inventoryapp.debug/com.iiitnr.inventoryapp.MainActivity
 
