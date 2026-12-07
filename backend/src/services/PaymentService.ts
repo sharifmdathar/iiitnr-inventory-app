@@ -40,12 +40,27 @@ export interface PaymentAdminDetail {
   }>;
 }
 
-const PAYMENT_REJECTION_LABELS: Record<PaymentRejectionReasonValue, string> = {
-  UTR_NOT_FOUND: 'UTR was not found in bank records',
-  AMOUNT_MISMATCH: 'amount received did not match',
-  PROOF_UNCLEAR: 'payment proof was unclear',
-  DUPLICATE_PAYMENT: 'this payment was already verified',
-  OTHER: 'see notes',
+/**
+ * Human-readable label for a payment rejection reason.
+ *
+ * Deliberately a switch rather than a lookup table: `reasonCode` originates from
+ * the request body, and bracket-indexing an object with it is an object-injection
+ * sink even though the value is validated against the closed union first.
+ * The exhaustive switch keeps the compiler enforcing that every reason has a label.
+ */
+const rejectionReasonLabel = (reasonCode: PaymentRejectionReasonValue): string => {
+  switch (reasonCode) {
+    case 'UTR_NOT_FOUND':
+      return 'UTR was not found in bank records';
+    case 'AMOUNT_MISMATCH':
+      return 'amount received did not match';
+    case 'PROOF_UNCLEAR':
+      return 'payment proof was unclear';
+    case 'DUPLICATE_PAYMENT':
+      return 'this payment was already verified';
+    case 'OTHER':
+      return 'see notes';
+  }
 };
 
 // The "delete the dead PENDING" branch must commit before the 400 is raised;
@@ -725,7 +740,7 @@ export async function rejectPayment(
     newValues: { status: 'REJECTED', reasonCode, notes: updated.rejectionReason },
   });
 
-  const label = PAYMENT_REJECTION_LABELS[reasonCode];
+  const label = rejectionReasonLabel(reasonCode);
   const noteText = updated.rejectionReason ?? '';
   const reason = [label.trim(), noteText.trim()].filter(Boolean).join(' — ').replace(/\.+$/, '');
   const reasonClause = reason ? `: ${reason}.` : '.';
