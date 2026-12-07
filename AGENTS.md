@@ -13,7 +13,7 @@ Use the available repository tools (`read`, `edit`, `write`, `glob`, `grep`,
 
 ## Version
 
-Last reviewed: 2026-11-28.
+Last reviewed: 2026-12-08.
 
 ## Architecture and generated files
 
@@ -54,7 +54,11 @@ Last reviewed: 2026-11-28.
   `CancellationException` after cleanup rather than swallowing it.
 - Keep pure logic out of composables and add unit tests for it.
 - User-facing changes need a bullet under `## Unreleased` in `CHANGELOG.md`
-  using `new`, `improved`, `ui`, `fix` or `security`.
+  using `new`, `improved`, `ui`, `fix` or `security`. Bullets are shown to end
+  users in the app's "What's new" dialog: write them for users, not as a
+  commit log. Dev-, CI- or deployment-facing changes (config knobs, refactors,
+  tests) take no bullet; document them where operators look instead (e.g.
+  `backend/.env.example`).
 
 ## Git and secrets
 
