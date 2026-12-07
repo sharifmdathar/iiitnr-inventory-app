@@ -61,22 +61,27 @@ interface NotificationPlan {
   staff?: NotificationContent;
 }
 
-function requestLabel(req: ShapedRequestForNotification): string {
-  return `"${req.projectTitle}" (${req.status.replace(/_/g, ' ')})`;
+function requestTitle(req: ShapedRequestForNotification): string {
+  return req.projectTitle;
 }
 
 function formatStudent(req: ShapedRequestForNotification): string {
   const student = req.user;
   if (!student) return 'A student';
-  return student.name ? `${student.name} (${student.email})` : student.email;
+  return student.name || student.email || 'A student';
+}
+
+function itemList(names: string[]): string {
+  if (names.length < 2) return names.join('');
+  if (names.length === 2) return `${names[0]} and ${names[1]}`;
+  return `${names.slice(0, -1).join(', ')}, and ${names[names.length - 1]}`;
 }
 
 function itemNames(req: ShapedRequestForNotification): string {
-  return (
+  return itemList(
     req.items
       ?.map((item) => item.component?.name)
-      .filter(Boolean)
-      .join(', ') ?? ''
+      .filter((name): name is string => Boolean(name)) ?? [],
   );
 }
 
@@ -152,8 +157,9 @@ function rejectionBody(req: ShapedRequestForNotification, context?: Notification
   } else if (req.targetFaculty) {
     rejector = req.targetFaculty.name ?? req.targetFaculty.email;
   }
-  const reason = context?.rejectionReason ? ` Reason: ${context.rejectionReason}` : '';
-  return `${requestLabel(req)} was rejected by ${rejector}.${reason}`;
+  const normalizedReason = (context?.rejectionReason ?? '').trim().replace(/\.+$/, '');
+  const reasonText = normalizedReason || 'Reason not provided';
+  return `"${requestTitle(req)}" was rejected by ${rejector}. Reason: ${reasonText}.`;
 }
 
 function buildNotificationPlan(
@@ -166,14 +172,14 @@ function buildNotificationPlan(
         faculty: {
           type: NotificationType.REQUEST_SUBMITTED,
           title: 'New request awaiting your approval',
-          body: `${formatStudent(req)} submitted ${requestLabel(req)} for ${
+          body: `${formatStudent(req)} submitted "${requestTitle(req)}" for ${
             itemNames(req) || 'lab components'
           }.`,
         },
         staff: {
           type: NotificationType.REQUEST_SUBMITTED,
           title: 'New request submitted',
-          body: `${formatStudent(req)} submitted ${requestLabel(req)} for ${
+          body: `${formatStudent(req)} submitted "${requestTitle(req)}" for ${
             itemNames(req) || 'lab components'
           }.`,
         },
@@ -184,7 +190,7 @@ function buildNotificationPlan(
         student: {
           type: NotificationType.REQUEST_APPROVED,
           title: 'Your request was approved',
-          body: `${requestLabel(req)} has been approved. Visit the lab to collect your items.`,
+          body: `Visit the lab to collect the items for "${requestTitle(req)}".`,
         },
       };
 
@@ -202,7 +208,7 @@ function buildNotificationPlan(
         student: {
           type: NotificationType.REQUEST_ISSUED,
           title: 'Items issued',
-          body: `${requestLabel(req)} has been issued. Return by ${dueDateText(req)}.`,
+          body: `Return the items for "${requestTitle(req)}" by ${dueDateText(req)}.`,
         },
       };
 
@@ -211,7 +217,7 @@ function buildNotificationPlan(
         student: {
           type: NotificationType.REQUEST_PARTIALLY_ISSUED,
           title: 'Items partially issued',
-          body: `Some items for ${requestLabel(req)} have been issued. Return by ${dueDateText(
+          body: `Some items for "${requestTitle(req)}" have been issued. Return them by ${dueDateText(
             req,
           )}.`,
         },
@@ -222,7 +228,7 @@ function buildNotificationPlan(
         student: {
           type: NotificationType.REQUEST_RETURNED,
           title: 'Items returned',
-          body: `All items for ${requestLabel(req)} have been returned and restocked.`,
+          body: `All items for "${requestTitle(req)}" have been returned and restocked.`,
         },
       };
 
@@ -231,7 +237,7 @@ function buildNotificationPlan(
         student: {
           type: NotificationType.REQUEST_PARTIALLY_RETURNED,
           title: 'Items partially returned',
-          body: `Some items for ${requestLabel(req)} were returned. Remaining items are due by ${dueDateText(
+          body: `Some items for "${requestTitle(req)}" were returned. The rest are due by ${dueDateText(
             req,
           )}.`,
         },
@@ -242,21 +248,21 @@ function buildNotificationPlan(
         student: {
           type: NotificationType.REQUEST_EXPIRED,
           title: 'Request expired — return overdue',
-          body: `${requestLabel(req)} is overdue. It was due by ${dueDateText(
+          body: `"${requestTitle(req)}" is overdue. It was due by ${dueDateText(
             req,
           )}. Please return the items as soon as possible.`,
         },
         faculty: {
           type: NotificationType.REQUEST_EXPIRED,
           title: 'A request you supervise has expired',
-          body: `${requestLabel(req)} by ${formatStudent(req)} was due by ${dueDateText(
+          body: `"${requestTitle(req)}" by ${formatStudent(req)} was due by ${dueDateText(
             req,
           )}. The items have been written off the inventory.`,
         },
         staff: {
           type: NotificationType.REQUEST_EXPIRED,
           title: 'Inventory write-off on expiry',
-          body: `${requestLabel(req)} by ${formatStudent(req)} expired on ${dueDateText(
+          body: `"${requestTitle(req)}" by ${formatStudent(req)} expired on ${dueDateText(
             req,
           )}. The outstanding items have been written off the inventory.`,
         },
@@ -267,12 +273,12 @@ function buildNotificationPlan(
         faculty: {
           type: NotificationType.RENEWAL_REQUESTED,
           title: 'Renewal request awaiting your action',
-          body: `${formatStudent(req)} requested a renewal for ${requestLabel(req)}.`,
+          body: `${formatStudent(req)} requested a renewal for "${requestTitle(req)}".`,
         },
         staff: {
           type: NotificationType.RENEWAL_REQUESTED,
           title: 'Renewal request submitted',
-          body: `${formatStudent(req)} requested a renewal for ${requestLabel(req)}.`,
+          body: `${formatStudent(req)} requested a renewal for "${requestTitle(req)}".`,
         },
       };
 
@@ -281,7 +287,7 @@ function buildNotificationPlan(
         student: {
           type: NotificationType.RENEWAL_APPROVED,
           title: 'Renewal approved',
-          body: `${requestLabel(req)} has been renewed. New return due date: ${dueDateText(req)}.`,
+          body: `"${requestTitle(req)}" has been renewed. Return by ${dueDateText(req)}.`,
         },
       };
 
@@ -350,7 +356,7 @@ export async function notifyRenewalRejected(
       recipientId: req.userId,
       type: NotificationType.RENEWAL_REJECTED,
       title: 'Renewal request rejected',
-      body: `Your renewal request for "${req.projectTitle}" was not approved. The request keeps its original return due date (${dueDateText(req)}).`,
+      body: `Your renewal request for "${requestTitle(req)}" was not approved. The request keeps its original return due date (${dueDateText(req)}).`,
       requestId: req.id,
     });
   } catch (err) {
