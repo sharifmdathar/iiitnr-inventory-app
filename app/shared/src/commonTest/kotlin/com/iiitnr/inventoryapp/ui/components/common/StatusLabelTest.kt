@@ -22,23 +22,12 @@ class StatusLabelTest {
     }
 
     @Test
-    fun endedRequestsLabelHowTheyEnded() {
-        assertEquals(
-            "Expired · not returned",
-            requestStatusLabel(RequestStatus.EXPIRED, RequestResolution.NOT_RETURNED),
-        )
-        assertEquals(
-            "Expired · fine due",
-            requestStatusLabel(RequestStatus.EXPIRED, RequestResolution.FINE_DUE),
-        )
-        assertEquals(
-            "Expired · resolved",
-            requestStatusLabel(RequestStatus.EXPIRED, RequestResolution.RESOLVED),
-        )
-        assertEquals(
-            "Returned · fine due",
-            requestStatusLabel(RequestStatus.RETURNED, RequestResolution.FINE_DUE),
-        )
+    fun endedRequestsUseCompactOutcomeLabels() {
+        // Not-returned is the plain "Expired" state: no special label.
+        assertEquals("Expired", requestStatusLabel(RequestStatus.EXPIRED, RequestResolution.NOT_RETURNED))
+        assertEquals("Fine Due", requestStatusLabel(RequestStatus.EXPIRED, RequestResolution.FINE_DUE))
+        assertEquals("Settled", requestStatusLabel(RequestStatus.EXPIRED, RequestResolution.RESOLVED))
+        assertEquals("Fine Due", requestStatusLabel(RequestStatus.RETURNED, RequestResolution.FINE_DUE))
         assertEquals("Returned", requestStatusLabel(RequestStatus.RETURNED, RequestResolution.RESOLVED))
     }
 

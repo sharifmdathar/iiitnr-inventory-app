@@ -28,7 +28,7 @@ preserved; grouping the file the same way just makes it easier to read.
 - new: Cancel a cash payment request yourself before handing the money over, or switch it to UPI instead
 - improved: Notification texts read more naturally — plain project names and clear next steps instead of status codes like (ISSUED)
 - improved: Payment decision notices now read as one plain sentence that spells out the reason
-- ui: Ended request badges now say whether the items were never returned, a fine is still due, or everything is resolved
+- ui: Ended request badges now show what is still outstanding at a glance: Expired, Fine Due or Settled
 
 ## 1.18.2
 - new: Admins and LAs can reject an approved request, with a reason

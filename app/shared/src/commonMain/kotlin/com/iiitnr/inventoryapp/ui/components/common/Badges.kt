@@ -93,7 +93,9 @@ fun requestStatusColor(status: RequestStatus): Color {
 
 /**
  * Ended requests colour by what is still outstanding, not by the raw status:
- * a settled return must not stay red forever. Null means "nothing special".
+ * a settled return must not stay red forever. An expired loan that was never
+ * returned is the plain "Expired" red, so it needs no override. Null means
+ * "nothing special".
  */
 @Composable
 private fun endedColor(
@@ -102,7 +104,6 @@ private fun endedColor(
 ): Color? {
     val colors = MaterialTheme.inventoryColors
     return when {
-        status == RequestStatus.EXPIRED && resolution == RequestResolution.NOT_RETURNED -> colors.danger
         status == RequestStatus.EXPIRED && resolution == RequestResolution.FINE_DUE -> colors.warning
         status == RequestStatus.EXPIRED && resolution == RequestResolution.RESOLVED -> colors.neutral
         status == RequestStatus.RETURNED && resolution == RequestResolution.FINE_DUE -> colors.warning
@@ -130,16 +131,18 @@ fun requestStatusLabel(status: RequestStatus): String =
                 .joinToString(" ") { part -> part.replaceFirstChar { it.uppercaseChar() } }
     }
 
-/** Label for ended requests; null means "use the plain status label". */
+/**
+ * Label for ended requests; null means "use the plain status label". An
+ * expired loan that was never returned simply reads "Expired".
+ */
 private fun endedLabel(
     status: RequestStatus,
     resolution: RequestResolution?,
 ): String? =
     when {
-        status == RequestStatus.EXPIRED && resolution == RequestResolution.NOT_RETURNED -> "Expired · not returned"
-        status == RequestStatus.EXPIRED && resolution == RequestResolution.FINE_DUE -> "Expired · fine due"
-        status == RequestStatus.EXPIRED && resolution == RequestResolution.RESOLVED -> "Expired · resolved"
-        status == RequestStatus.RETURNED && resolution == RequestResolution.FINE_DUE -> "Returned · fine due"
+        status == RequestStatus.EXPIRED && resolution == RequestResolution.FINE_DUE -> "Fine Due"
+        status == RequestStatus.EXPIRED && resolution == RequestResolution.RESOLVED -> "Settled"
+        status == RequestStatus.RETURNED && resolution == RequestResolution.FINE_DUE -> "Fine Due"
         else -> null
     }
 
