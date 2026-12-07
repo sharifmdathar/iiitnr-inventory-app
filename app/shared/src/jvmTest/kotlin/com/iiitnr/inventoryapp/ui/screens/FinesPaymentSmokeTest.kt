@@ -97,12 +97,12 @@ class FinesPaymentSmokeTest {
             }
 
             // The bottom button is demoted to "Pay again" and must not start a
-            // transfer on the first tap: it opens a confirm steering to Submit UTR.
+            // transfer on the first tap: it opens a confirm steering to Resume.
             onNodeWithText("Pay again").assertIsEnabled().performClick()
             onNodeWithText("Pay again?").assertIsDisplayed()
             assertEquals(0, starts)
 
-            onNodeWithText("Pay again anyway").performClick()
+            onNodeWithText("Choose how to pay").performClick()
             assertEquals(1, starts)
         }
 

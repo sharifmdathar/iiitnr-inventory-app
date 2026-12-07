@@ -8,7 +8,9 @@ import androidx.lifecycle.viewModelScope
 import com.iiitnr.inventoryapp.data.api.PaymentApi
 import com.iiitnr.inventoryapp.data.models.AppHttpException
 import com.iiitnr.inventoryapp.data.models.Payment
+import com.iiitnr.inventoryapp.data.models.PaymentConfig
 import com.iiitnr.inventoryapp.data.models.PaymentErrorCodes
+import com.iiitnr.inventoryapp.data.models.PaymentMethod
 import com.iiitnr.inventoryapp.data.models.PaymentUpiInfo
 import com.iiitnr.inventoryapp.data.storage.TokenManager
 import com.iiitnr.inventoryapp.ui.platform.ProofPicker
@@ -24,7 +26,21 @@ import kotlinx.coroutines.launch
 sealed interface PaymentUiState {
     data object Idle : PaymentUiState
 
+    /** Both payment methods are available; the student picks one. */
+    data object ChoosingMethod : PaymentUiState
+
     data object CreatingIntent : PaymentUiState
+
+    /** Creating the payment intent and marking it as cash. */
+    data object CreatingCashRequest : PaymentUiState
+
+    /** A cash payment is waiting to be handed over at the office. */
+    data class CashRequested(
+        val payment: Payment,
+    ) : PaymentUiState
+
+    /** Cancelling a cash request before continuing. */
+    data object Cancelling : PaymentUiState
 
     data class IntentReady(
         val payment: Payment,
@@ -85,9 +101,52 @@ class PaymentViewModel(
                 state.utr.length == UTR_LENGTH && state.proof != null && state.proofMime != null
             } ?: false
 
+    /** Whether the deployment offers UPI at all (cash-only ones do not). */
+    var upiEnabled: Boolean = true
+        private set
+
     private var currentPayment: Payment? = null
 
-    fun onPayTapped() {
+    /** The last start mode ("new" / "resume"); error retries replay it. */
+    private var flowStart: String = "new"
+
+    /** Entry point of the payment screen; replaces the old auto-onPayTapped. */
+    fun onStartFlow(start: String) {
+        flowStart = start
+        if (start == "resume") {
+            // PENDING strictly means "UPI in flight": re-enter the UTR flow.
+            onResumePendingPayment()
+        } else {
+            onStartNewPayment()
+        }
+    }
+
+    private fun onStartNewPayment() {
+        viewModelScope.launch {
+            try {
+                val token = tokenManager.token.first()
+                if (token == null) {
+                    uiState = PaymentUiState.Error("No authentication token")
+                    return@launch
+                }
+                val config = api.getPaymentConfig(token)
+                upiEnabled = config.upiEnabled
+                if (PaymentMethod.UPI in availablePaymentMethods(config)) {
+                    uiState = PaymentUiState.ChoosingMethod
+                } else {
+                    // Cash-only deployment: no chooser, go straight to cash.
+                    onPayCashTapped()
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                uiState = PaymentUiState.Error(e.toAppError().message)
+            }
+        }
+    }
+
+    /** The student chose UPI: create the intent and hand off to the UPI app. */
+    fun onPayUpiTapped() {
         if (uiState is PaymentUiState.CreatingIntent) return
         uiState = PaymentUiState.CreatingIntent
         viewModelScope.launch {
@@ -99,14 +158,95 @@ class PaymentViewModel(
                 }
                 val response = api.createPaymentIntent(token)
                 currentPayment = response.payment
+                val upi = response.upi
+                if (upi == null) {
+                    // UPI was disabled after the chooser was rendered.
+                    uiState = PaymentUiState.Error("UPI payments are not available")
+                    return@launch
+                }
                 val uri =
                     UpiUri.build(
                         amount = response.payment.amount,
-                        vpa = response.upi.upiVpa,
-                        payee = response.upi.payeeName,
+                        vpa = upi.upiVpa,
+                        payee = upi.payeeName,
                     )
-                uiState = PaymentUiState.IntentReady(response.payment, response.upi)
-                applyLaunchResult(launcher.launchUpi(uri), uri, response.payment, response.upi)
+                uiState = PaymentUiState.IntentReady(response.payment, upi)
+                uiState = launchResultState(launcher.launchUpi(uri), uri, response.payment, upi)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: AppHttpException) {
+                uiState = PaymentUiState.Error(friendlyPaymentMessage(e))
+            } catch (e: Exception) {
+                uiState = PaymentUiState.Error(e.toAppError().message)
+            }
+        }
+    }
+
+    /** The student chose cash: create the intent and mark it for the office. */
+    fun onPayCashTapped() {
+        if (uiState is PaymentUiState.CreatingCashRequest) return
+        uiState = PaymentUiState.CreatingCashRequest
+        viewModelScope.launch {
+            try {
+                val token = tokenManager.token.first()
+                if (token == null) {
+                    uiState = PaymentUiState.Error("No authentication token")
+                    return@launch
+                }
+                // Reuses (and refreshes) any existing PENDING row server-side,
+                // so a PENDING UPI intent can be switched to cash here.
+                val created = api.createPaymentIntent(token)
+                currentPayment = created.payment
+                val requested =
+                    try {
+                        api.submitCashPayment(token, created.payment.id).payment
+                    } catch (e: AppHttpException) {
+                        if (e.errorCode != PaymentErrorCodes.PAYMENT_NOT_PENDING) throw e
+                        // Already submitted server-side (e.g. a retry after a
+                        // lost response): recover to the cash-requested screen.
+                        created.payment
+                    }
+                uiState = PaymentUiState.CashRequested(requested)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: AppHttpException) {
+                uiState = PaymentUiState.Error(friendlyPaymentMessage(e))
+            } catch (e: Exception) {
+                uiState = PaymentUiState.Error(e.toAppError().message)
+            }
+        }
+    }
+
+    /**
+     * Cancels the cash request and only then runs [onDone] (the screen's
+     * "back to Fines" navigation), so the user leaves once the cancel landed.
+     */
+    fun onCancelCashRequest(onDone: () -> Unit) {
+        val payment = (uiState as? PaymentUiState.CashRequested)?.payment ?: return
+        cancelCashRequest(payment) { onDone() }
+    }
+
+    /** Cancels the cash request and starts the UPI flow on the fresh slot. */
+    fun onCancelAndPayUpi() {
+        val payment = (uiState as? PaymentUiState.CashRequested)?.payment ?: return
+        cancelCashRequest(payment) { onPayUpiTapped() }
+    }
+
+    private fun cancelCashRequest(
+        payment: Payment,
+        onDone: () -> Unit,
+    ) {
+        if (uiState is PaymentUiState.Cancelling) return
+        uiState = PaymentUiState.Cancelling
+        viewModelScope.launch {
+            try {
+                val token = tokenManager.token.first()
+                if (token == null) {
+                    uiState = PaymentUiState.Error("No authentication token")
+                    return@launch
+                }
+                api.cancelPayment(token, payment.id)
+                onDone()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: AppHttpException) {
@@ -149,21 +289,7 @@ class PaymentViewModel(
                 vpa = state.upi.upiVpa,
                 payee = state.upi.payeeName,
             )
-        applyLaunchResult(result, uri, state.payment, state.upi)
-    }
-
-    private fun applyLaunchResult(
-        result: LaunchResult,
-        uri: String,
-        payment: Payment,
-        upi: PaymentUpiInfo,
-    ) {
-        uiState =
-            when (result) {
-                LaunchResult.Launched -> PaymentUiState.AwaitingReturn
-                LaunchResult.NoAppAvailable -> PaymentUiState.QrFallback(payment, upi, uri)
-                is LaunchResult.Error -> PaymentUiState.Error(result.message)
-            }
+        uiState = launchResultState(result, uri, state.payment, state.upi)
     }
 
     fun onEnterUtrTapped() {
@@ -257,15 +383,39 @@ class PaymentViewModel(
     }
 
     fun onRetry() {
-        if (uiState is PaymentUiState.Error) onPayTapped()
+        if (uiState is PaymentUiState.Error) onStartFlow(flowStart)
     }
 }
+
+/**
+ * Which payment methods the student may pick: UPI only when the deployment
+ * has it configured, cash always (it needs no configuration).
+ */
+internal fun availablePaymentMethods(config: PaymentConfig): List<PaymentMethod> =
+    buildList {
+        if (config.upiEnabled) add(PaymentMethod.UPI)
+        add(PaymentMethod.CASH)
+    }
+
+/** Maps a UPI hand-off outcome onto the next screen state. */
+private fun launchResultState(
+    result: LaunchResult,
+    uri: String,
+    payment: Payment,
+    upi: PaymentUpiInfo,
+): PaymentUiState =
+    when (result) {
+        LaunchResult.Launched -> PaymentUiState.AwaitingReturn
+        LaunchResult.NoAppAvailable -> PaymentUiState.QrFallback(payment, upi, uri)
+        is LaunchResult.Error -> PaymentUiState.Error(result.message)
+    }
 
 /** Student-friendly message for each backend payment error code. */
 private suspend fun friendlyPaymentMessage(error: AppHttpException): String =
     when (error.errorCode) {
         PaymentErrorCodes.NO_UNPAID_FINES -> "No fines to pay"
         PaymentErrorCodes.PAYMENT_AWAITING_VERIFICATION -> "Your payment is awaiting verification"
+        PaymentErrorCodes.PAYMENT_NOT_CANCELLABLE -> "This cash request can no longer be cancelled"
         PaymentErrorCodes.INVALID_UTR -> "Enter the 12-digit UTR from your payment receipt"
         PaymentErrorCodes.UTR_ALREADY_USED -> "This UTR has already been used for another payment"
         PaymentErrorCodes.UTR_BLOCKED -> "This UTR cannot be used again"

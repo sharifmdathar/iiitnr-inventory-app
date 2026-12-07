@@ -58,6 +58,7 @@ import com.iiitnr.inventoryapp.ui.components.common.handCursor
 import com.iiitnr.inventoryapp.ui.components.requests.RequestCardHeader
 import com.iiitnr.inventoryapp.ui.components.requests.RequestDetailDialog
 import com.iiitnr.inventoryapp.ui.components.requests.RequestDetailDialogContent
+import com.iiitnr.inventoryapp.ui.screens.payment.CancelCashRequestConfirmDialog
 import com.iiitnr.inventoryapp.utils.currentToday
 import com.iiitnr.inventoryapp.utils.formatDisplayDate
 import com.iiitnr.inventoryapp.utils.timeAgo
@@ -166,18 +167,17 @@ private fun PayAgainConfirmDialog(
         text = {
             Text(
                 "You already started a payment for these fines. If your transfer went through, " +
-                    "submit the UTR instead — paying again now will send money that cannot be " +
-                    "tracked back to your fines.",
+                    "resume to enter the UTR. Otherwise pick how to pay.",
             )
         },
         confirmButton = {
             Button(onClick = onSubmitUtr, modifier = Modifier.handCursor()) {
-                Text("Submit UTR")
+                Text("Resume")
             }
         },
         dismissButton = {
             TextButton(onClick = onConfirm, modifier = Modifier.handCursor()) {
-                Text("Pay again anyway")
+                Text("Choose how to pay")
             }
         },
     )
@@ -195,26 +195,22 @@ private fun FinesBody(
     onResumePayment: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    var pendingCashCancel by remember { mutableStateOf<Payment?>(null) }
+
     Column(modifier = modifier) {
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
         when {
-            viewModel.isLoading -> {
-                FinesCenteredState { LoadingIndicator() }
-            }
+            viewModel.isLoading -> FinesCenteredState { LoadingIndicator() }
 
             viewModel.errorMessage != null -> {
                 FinesCenteredState {
-                    FinesErrorState(
-                        detail = viewModel.errorMessage,
-                        onRetry = { viewModel.load() },
-                    )
+                    FinesErrorState(detail = viewModel.errorMessage, onRetry = { viewModel.load() })
                 }
             }
 
-            viewModel.fines.isEmpty() && viewModel.accruingFines.isEmpty() && viewModel.payments.isEmpty() -> {
+            viewModel.fines.isEmpty() && viewModel.accruingFines.isEmpty() && viewModel.payments.isEmpty() ->
                 FinesCenteredState { FinesEmptyState() }
-            }
 
             isExpanded -> {
                 FinesMasterDetail(
@@ -227,6 +223,8 @@ private fun FinesBody(
                     onSelect = onSelect,
                     onStartPayment = onStartPayment,
                     onResumePayment = onResumePayment,
+                    authToken = authToken,
+                    onCancelCash = { pendingCashCancel = it },
                 )
             }
 
@@ -242,10 +240,21 @@ private fun FinesBody(
                         onCardClick = onSelect,
                         onStartPayment = onStartPayment,
                         onResumePayment = onResumePayment,
+                        onCancelCash = { pendingCashCancel = it },
                     )
                 }
             }
         }
+    }
+
+    pendingCashCancel?.let { payment ->
+        CancelCashRequestConfirmDialog(
+            onConfirm = {
+                pendingCashCancel = null
+                viewModel.cancelPayment(payment.id)
+            },
+            onDismiss = { pendingCashCancel = null },
+        )
     }
 }
 
@@ -270,13 +279,10 @@ private fun FinesContent(
     onCardClick: (Request) -> Unit,
     onStartPayment: () -> Unit,
     onResumePayment: () -> Unit,
+    onCancelCash: (Payment) -> Unit,
 ) {
     LazyColumn(modifier = Modifier.fillMaxSize()) {
-        pendingPayment(payments)?.let { pending ->
-            item(key = "pending-${pending.id}") {
-                PendingPaymentCard(pending = pending, onResumePayment = onResumePayment)
-            }
-        }
+        pendingPaymentItem(payments = payments, onResumePayment = onResumePayment)
 
         accruingSection(accruingFines = accruingFines, today = today, onCardClick = onCardClick)
 
@@ -292,30 +298,11 @@ private fun FinesContent(
             )
         }
 
-        val submitted = submittedPayments(payments)
-        if (submitted.isNotEmpty()) {
-            item {
-                Spacer(Modifier.height(12.dp))
-                Text(
-                    text = "Awaiting verification",
-                    style = MaterialTheme.typography.titleMedium,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                )
-            }
-            items(submitted, key = { "submitted-${it.id}" }) { payment ->
-                PaymentRow(
-                    title = "₹${payment.amount}",
-                    detail = "Submitted ${timeAgo(payment.submittedAt)}",
-                )
-                payment.proofImageUrl?.let { proofUrl ->
-                    ProofThumbnail(
-                        url = proofUrl,
-                        token = authToken,
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-                    )
-                }
-            }
-        }
+        submittedSection(
+            payments = payments,
+            authToken = authToken,
+            onCancelCash = onCancelCash,
+        )
 
         val rejected = rejectedPayments(payments)
         if (rejected.isNotEmpty()) {
@@ -324,16 +311,12 @@ private fun FinesContent(
             }
         }
 
-        if (fines.isNotEmpty()) {
-            finesSummaryItems(
-                total = total,
-                fineCount = fines.size,
-                canPay = canStartPayment(fines, payments),
-                blockedHint = payBlockedHint(payments),
-                hasPending = pendingPayment(payments) != null,
-                onStartPayment = onStartPayment,
-            )
-        }
+        finesSummaryFooter(
+            fines = fines,
+            payments = payments,
+            total = total,
+            onStartPayment = onStartPayment,
+        )
     }
 }
 
@@ -392,6 +375,73 @@ private fun PaymentRow(
     }
 }
 
+/**
+ * "Awaiting verification" rows for submitted payments, shared by the
+ * single-column and the two-pane lists. A cash row carries no proof — nothing
+ * was transferred — and offers a Cancel action instead, because the student
+ * may still walk away before handing over the cash.
+ */
+private fun LazyListScope.submittedSection(
+    payments: List<Payment>,
+    authToken: String?,
+    onCancelCash: (Payment) -> Unit,
+) {
+    val submitted = submittedPayments(payments)
+    if (submitted.isEmpty()) return
+
+    item {
+        Spacer(Modifier.height(12.dp))
+        Text(
+            text = "Awaiting verification",
+            style = MaterialTheme.typography.titleMedium,
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+        )
+    }
+    items(submitted, key = { "submitted-${it.id}" }) { payment ->
+        if (isCancellable(payment)) {
+            CashAwaitingRow(
+                payment = payment,
+                onCancel = { onCancelCash(payment) },
+            )
+        } else {
+            PaymentRow(
+                title = "₹${payment.amount}",
+                detail = "Submitted ${timeAgo(payment.submittedAt)}",
+            )
+            payment.proofImageUrl?.let { proofUrl ->
+                ProofThumbnail(
+                    url = proofUrl,
+                    token = authToken,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun CashAwaitingRow(
+    payment: Payment,
+    onCancel: () -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(text = "₹${payment.amount}", style = MaterialTheme.typography.bodyLarge)
+            Text(
+                text = "Cash · awaiting confirmation at the office",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        TextButton(onClick = onCancel, modifier = Modifier.handCursor()) {
+            Text("Cancel")
+        }
+    }
+}
+
 @Composable
 private fun EarlierAttempts(rejected: List<Payment>) {
     var expanded by remember { mutableStateOf(false) }
@@ -425,6 +475,8 @@ private fun FinesMasterDetail(
     onSelect: (Request) -> Unit,
     onStartPayment: () -> Unit,
     onResumePayment: () -> Unit,
+    authToken: String?,
+    onCancelCash: (Payment) -> Unit,
 ) {
     // Keep a valid selection whenever the fine list changes. Prefer payable
     // fines, fall back to accruing so the detail pane is never empty when a
@@ -443,11 +495,7 @@ private fun FinesMasterDetail(
         ) {
             Box(modifier = Modifier.width(440.dp).fillMaxHeight()) {
                 LazyColumn(modifier = Modifier.fillMaxSize()) {
-                    pendingPayment(payments)?.let { pending ->
-                        item(key = "pending-${pending.id}") {
-                            PendingPaymentCard(pending = pending, onResumePayment = onResumePayment)
-                        }
-                    }
+                    pendingPaymentItem(payments = payments, onResumePayment = onResumePayment)
 
                     accruingSection(
                         accruingFines = accruingFines,
@@ -469,16 +517,18 @@ private fun FinesMasterDetail(
                         )
                     }
 
-                    if (fines.isNotEmpty()) {
-                        finesSummaryItems(
-                            total = total,
-                            fineCount = fines.size,
-                            canPay = canStartPayment(fines, payments),
-                            blockedHint = payBlockedHint(payments),
-                            hasPending = pendingPayment(payments) != null,
-                            onStartPayment = onStartPayment,
-                        )
-                    }
+                    submittedSection(
+                        payments = payments,
+                        authToken = authToken,
+                        onCancelCash = onCancelCash,
+                    )
+
+                    finesSummaryFooter(
+                        fines = fines,
+                        payments = payments,
+                        total = total,
+                        onStartPayment = onStartPayment,
+                    )
                 }
             }
 
@@ -610,6 +660,36 @@ private fun FinesOverdueHeading() {
         style = MaterialTheme.typography.titleMedium,
         color = MaterialTheme.colorScheme.onSurface,
         modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 8.dp),
+    )
+}
+
+/** Pending-payment banner item, shared by both layouts. */
+private fun LazyListScope.pendingPaymentItem(
+    payments: List<Payment>,
+    onResumePayment: () -> Unit,
+) {
+    pendingPayment(payments)?.let { pending ->
+        item(key = "pending-${pending.id}") {
+            PendingPaymentCard(pending = pending, onResumePayment = onResumePayment)
+        }
+    }
+}
+
+/** Summary footer with its "only when there are fines" guard, shared by both layouts. */
+private fun LazyListScope.finesSummaryFooter(
+    fines: List<Request>,
+    payments: List<Payment>,
+    total: Int,
+    onStartPayment: () -> Unit,
+) {
+    if (fines.isEmpty()) return
+    finesSummaryItems(
+        total = total,
+        fineCount = fines.size,
+        canPay = canStartPayment(fines, payments),
+        blockedHint = payBlockedHint(payments),
+        hasPending = pendingPayment(payments) != null,
+        onStartPayment = onStartPayment,
     )
 }
 

@@ -1,15 +1,46 @@
 package com.iiitnr.inventoryapp.ui.screens
 
+import com.iiitnr.inventoryapp.data.api.PaymentApi
+import com.iiitnr.inventoryapp.data.api.RequestApiService
+import com.iiitnr.inventoryapp.data.models.AppHttpException
+import com.iiitnr.inventoryapp.data.models.CancelPaymentResponse
+import com.iiitnr.inventoryapp.data.models.MyPaymentsResponse
 import com.iiitnr.inventoryapp.data.models.Payment
+import com.iiitnr.inventoryapp.data.models.PaymentErrorCodes
+import com.iiitnr.inventoryapp.data.models.PaymentMethod
 import com.iiitnr.inventoryapp.data.models.PaymentStatus
 import com.iiitnr.inventoryapp.data.models.Request
 import com.iiitnr.inventoryapp.data.models.RequestStatus
+import com.iiitnr.inventoryapp.data.models.RequestsResponse
+import com.iiitnr.inventoryapp.data.storage.TokenManager
+import io.ktor.client.HttpClient
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.setMain
+import kotlin.test.AfterTest
+import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class FinesViewModelTest {
+    @BeforeTest
+    fun setUp() {
+        Dispatchers.setMain(UnconfinedTestDispatcher())
+    }
+
+    @AfterTest
+    fun tearDown() {
+        Dispatchers.resetMain()
+    }
+
     private fun request(
         lateFeeAccrued: Int,
         returnedAt: String? = null,
@@ -137,6 +168,51 @@ class FinesViewModelTest {
         assertEquals(null, payBlockedHint(payments))
     }
 
+    @Test
+    fun isCancellableOnlyForSubmittedCashPayments() {
+        assertTrue(isCancellable(payment(PaymentStatus.SUBMITTED).copy(method = PaymentMethod.CASH)))
+        assertFalse(isCancellable(payment(PaymentStatus.SUBMITTED).copy(method = PaymentMethod.UPI)))
+        assertFalse(isCancellable(payment(PaymentStatus.PENDING).copy(method = PaymentMethod.CASH)))
+        assertFalse(isCancellable(payment(PaymentStatus.VERIFIED).copy(method = PaymentMethod.CASH)))
+        assertFalse(isCancellable(payment(PaymentStatus.REJECTED).copy(method = PaymentMethod.CASH)))
+    }
+
+    @Test
+    fun cancelPaymentCancelsAndRefreshesThePaymentList() {
+        val api = FakePaymentApi()
+        val viewModel =
+            FinesViewModel(
+                tokenManager = FakeTokenManager(),
+                requestApiService = UnusedRequestApi(),
+                paymentApi = api,
+                initialPayments = listOf(payment(PaymentStatus.SUBMITTED).copy(method = PaymentMethod.CASH)),
+                loadOnStart = false,
+            )
+
+        viewModel.cancelPayment("pay-1")
+
+        assertEquals("pay-1", api.cancelledId)
+        assertEquals(1, api.listCalls)
+        assertTrue(viewModel.payments.isEmpty())
+    }
+
+    @Test
+    fun cancelPaymentSurfacesErrorsOnTheSharedMessageSlot() {
+        val api = FakePaymentApi()
+        api.onCancel = { throw AppHttpException(409, "not cancellable", PaymentErrorCodes.PAYMENT_NOT_CANCELLABLE) }
+        val viewModel =
+            FinesViewModel(
+                tokenManager = FakeTokenManager(),
+                requestApiService = UnusedRequestApi(),
+                paymentApi = api,
+                loadOnStart = false,
+            )
+
+        viewModel.cancelPayment("pay-1")
+
+        assertNotNull(viewModel.errorMessage)
+    }
+
     private fun payment(status: PaymentStatus) =
         Payment(
             id = "pay-1",
@@ -144,4 +220,44 @@ class FinesViewModelTest {
             status = status,
             createdAt = "2026-11-17T10:00:00Z",
         )
+
+    private class FakeTokenManager : TokenManager {
+        private val _token = MutableStateFlow<String?>("token")
+        override val token: Flow<String?> = _token
+
+        override suspend fun saveToken(token: String) {
+            _token.value = token
+        }
+
+        override suspend fun clearToken() {
+            _token.value = null
+        }
+    }
+
+    private class UnusedRequestApi : RequestApiService(HttpClient {}, "http://localhost") {
+        override suspend fun getRequests(
+            token: String,
+            status: String?,
+        ): RequestsResponse = error("unused")
+    }
+
+    private class FakePaymentApi : PaymentApi(HttpClient {}, "http://localhost") {
+        var cancelledId: String? = null
+        var listCalls = 0
+        var onCancel: (suspend () -> Unit)? = null
+
+        override suspend fun cancelPayment(
+            token: String,
+            paymentId: String,
+        ): CancelPaymentResponse {
+            onCancel?.invoke()
+            cancelledId = paymentId
+            return CancelPaymentResponse(ok = true)
+        }
+
+        override suspend fun listMyPayments(token: String): MyPaymentsResponse {
+            listCalls++
+            return MyPaymentsResponse(emptyList())
+        }
+    }
 }

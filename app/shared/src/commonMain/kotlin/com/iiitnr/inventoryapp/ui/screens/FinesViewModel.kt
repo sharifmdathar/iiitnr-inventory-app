@@ -9,6 +9,8 @@ import com.iiitnr.inventoryapp.data.api.PaymentApi
 import com.iiitnr.inventoryapp.data.api.RequestApiService
 import com.iiitnr.inventoryapp.data.models.AppError
 import com.iiitnr.inventoryapp.data.models.Payment
+import com.iiitnr.inventoryapp.data.models.PaymentMethod
+import com.iiitnr.inventoryapp.data.models.PaymentStatus
 import com.iiitnr.inventoryapp.data.models.Request
 import com.iiitnr.inventoryapp.data.storage.TokenManager
 import com.iiitnr.inventoryapp.utils.toAppError
@@ -101,6 +103,27 @@ class FinesViewModel(
         if (appError is AppError.Unauthorized) return
         errorMessage = appError.message
     }
+
+    /**
+     * Cancels a cash payment request before an LA confirmed the hand-over,
+     * then reloads the payment list so the row disappears.
+     */
+    fun cancelPayment(paymentId: String) {
+        viewModelScope.launch {
+            try {
+                val token = tokenManager.token.first()
+                if (token == null) {
+                    errorMessage = "No authentication token"
+                    return@launch
+                }
+                paymentApi.cancelPayment(token, paymentId)
+                loadPayments()
+            } catch (e: Exception) {
+                if (e is CancellationException) throw e
+                handleLoadError(e)
+            }
+        }
+    }
 }
 
 internal fun computeTotalOwed(fines: List<Request>): Int = fines.sumOf { it.lateFeeAccrued }
@@ -124,6 +147,13 @@ internal fun pendingPayment(payments: List<Payment>): Payment? = payments.firstO
 
 internal fun submittedPayments(payments: List<Payment>): List<Payment> =
     payments.filter { it.status.name == "SUBMITTED" }
+
+/**
+ * Only a cash request can be taken back: money is never in flight for one, so
+ * the student may cancel it and (for example) pay by UPI instead.
+ */
+internal fun isCancellable(payment: Payment): Boolean =
+    payment.status == PaymentStatus.SUBMITTED && payment.method == PaymentMethod.CASH
 
 internal fun rejectedPayments(payments: List<Payment>): List<Payment> = payments.filter { it.status.name == "REJECTED" }
 

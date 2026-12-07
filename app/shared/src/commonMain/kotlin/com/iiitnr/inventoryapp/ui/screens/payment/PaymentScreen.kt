@@ -37,11 +37,7 @@ fun PaymentScreen(
     viewModel: PaymentViewModel = koinViewModel(),
 ) {
     LaunchedEffect(start) {
-        if (start == "resume") {
-            viewModel.onResumePendingPayment()
-        } else {
-            viewModel.onPayTapped()
-        }
+        viewModel.onStartFlow(start)
     }
 
     val authToken by viewModel.token.collectAsState(initial = null)
@@ -84,8 +80,16 @@ private fun PaymentStateContent(
     when (val state = viewModel.uiState) {
         PaymentUiState.Idle,
         PaymentUiState.CreatingIntent,
+        PaymentUiState.CreatingCashRequest,
         PaymentUiState.Submitting,
+        PaymentUiState.Cancelling,
         -> LoadingState(state)
+
+        PaymentUiState.ChoosingMethod ->
+            MethodChooserContent(
+                onPayUpi = viewModel::onPayUpiTapped,
+                onPayCash = viewModel::onPayCashTapped,
+            )
 
         PaymentUiState.AwaitingReturn ->
             AwaitingReturnContent(onEnterUtr = viewModel::onEnterUtrTapped)
@@ -110,6 +114,15 @@ private fun PaymentStateContent(
                 onSubmit = viewModel::onSubmitTapped,
             )
 
+        is PaymentUiState.CashRequested ->
+            CashRequestedScreen(
+                payment = state.payment,
+                onDone = onDone,
+                onCancelRequest = { viewModel.onCancelCashRequest(onDone) },
+                onCancelAndPayUpi = viewModel::onCancelAndPayUpi,
+                showUpiOption = viewModel.upiEnabled,
+            )
+
         is PaymentUiState.Submitted ->
             SubmittedScreen(
                 payment = state.payment,
@@ -131,7 +144,9 @@ private fun LoadingState(state: PaymentUiState) {
             text =
                 when (state) {
                     PaymentUiState.CreatingIntent -> "Preparing your payment…"
+                    PaymentUiState.CreatingCashRequest -> "Preparing your cash request…"
                     PaymentUiState.Submitting -> "Submitting…"
+                    PaymentUiState.Cancelling -> "Cancelling…"
                     else -> ""
                 },
             style = MaterialTheme.typography.bodyMedium,

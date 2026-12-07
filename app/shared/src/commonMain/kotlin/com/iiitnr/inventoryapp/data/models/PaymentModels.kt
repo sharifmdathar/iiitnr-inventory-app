@@ -11,6 +11,12 @@ enum class PaymentStatus {
 }
 
 @Serializable
+enum class PaymentMethod {
+    UPI,
+    CASH,
+}
+
+@Serializable
 enum class PaymentRejectionReason {
     UTR_NOT_FOUND,
     AMOUNT_MISMATCH,
@@ -30,6 +36,8 @@ data class Payment(
     val id: String,
     val amount: Int,
     val status: PaymentStatus,
+    // Default UPI so older fixtures (every payment before cash existed) stay valid.
+    val method: PaymentMethod = PaymentMethod.UPI,
     val createdAt: String,
     val submittedAt: String? = null,
     val rejectedAt: String? = null,
@@ -42,12 +50,10 @@ data class Payment(
     val allocations: List<PaymentAllocation> = emptyList(),
 )
 
-@Serializable
-data class PaymentConfig(
-    val upiVpa: String,
-    val payeeName: String,
-)
-
+/**
+ * UPI details for building the payment URI. Null when the deployment is
+ * cash-only (no UPI configured on the backend).
+ */
 @Serializable
 data class PaymentUpiInfo(
     val upiVpa: String,
@@ -56,14 +62,26 @@ data class PaymentUpiInfo(
 )
 
 @Serializable
+data class PaymentConfig(
+    val upiEnabled: Boolean,
+    val upiVpa: String? = null,
+    val payeeName: String? = null,
+)
+
+@Serializable
 data class CreatePaymentResponse(
     val payment: Payment,
-    val upi: PaymentUpiInfo,
+    val upi: PaymentUpiInfo? = null,
 )
 
 @Serializable
 data class SubmitPaymentResponse(
     val payment: Payment,
+)
+
+@Serializable
+data class CancelPaymentResponse(
+    val ok: Boolean = true,
 )
 
 @Serializable
@@ -78,6 +96,7 @@ data class PendingPaymentSummary(
     val studentName: String?,
     val studentEmail: String,
     val amount: Int,
+    val method: PaymentMethod = PaymentMethod.UPI,
     val utr: String?,
     val submittedAt: String?,
 )

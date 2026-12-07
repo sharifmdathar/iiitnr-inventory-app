@@ -2,11 +2,13 @@ package com.iiitnr.inventoryapp.ui.screens.payment
 
 import com.iiitnr.inventoryapp.data.api.PaymentApi
 import com.iiitnr.inventoryapp.data.models.AppHttpException
+import com.iiitnr.inventoryapp.data.models.CancelPaymentResponse
 import com.iiitnr.inventoryapp.data.models.CreatePaymentResponse
 import com.iiitnr.inventoryapp.data.models.MyPaymentsResponse
 import com.iiitnr.inventoryapp.data.models.Payment
 import com.iiitnr.inventoryapp.data.models.PaymentConfig
 import com.iiitnr.inventoryapp.data.models.PaymentErrorCodes
+import com.iiitnr.inventoryapp.data.models.PaymentMethod
 import com.iiitnr.inventoryapp.data.models.PaymentStatus
 import com.iiitnr.inventoryapp.data.models.PaymentUpiInfo
 import com.iiitnr.inventoryapp.data.models.SubmitPaymentResponse
@@ -68,7 +70,7 @@ class PaymentViewModelTest {
             intentResponse()
         }
 
-        viewModel.onPayTapped()
+        viewModel.onPayUpiTapped()
 
         assertEquals(PaymentUiState.CreatingIntent, viewModel.uiState)
         gate.complete(Unit)
@@ -78,7 +80,7 @@ class PaymentViewModelTest {
     fun intentReadyToAwaitingReturnOnLauncherSuccess() {
         launcher.result = LaunchResult.Launched
 
-        viewModel.onPayTapped()
+        viewModel.onPayUpiTapped()
 
         assertIs<PaymentUiState.AwaitingReturn>(viewModel.uiState)
     }
@@ -87,7 +89,7 @@ class PaymentViewModelTest {
     fun intentReadyToQrFallbackWhenNoAppAvailable() {
         launcher.result = LaunchResult.NoAppAvailable
 
-        viewModel.onPayTapped()
+        viewModel.onPayUpiTapped()
 
         val state = assertIs<PaymentUiState.QrFallback>(viewModel.uiState)
         assertTrue(state.uri.startsWith("upi://pay?"))
@@ -97,7 +99,7 @@ class PaymentViewModelTest {
     fun creatingIntentToErrorOnNoUnpaidFines() {
         api.onCreate = { throw AppHttpException(400, "Nothing to pay", PaymentErrorCodes.NO_UNPAID_FINES) }
 
-        viewModel.onPayTapped()
+        viewModel.onPayUpiTapped()
 
         assertEquals("No fines to pay", (viewModel.uiState as PaymentUiState.Error).message)
     }
@@ -108,7 +110,7 @@ class PaymentViewModelTest {
             throw AppHttpException(409, "Already submitted", PaymentErrorCodes.PAYMENT_AWAITING_VERIFICATION)
         }
 
-        viewModel.onPayTapped()
+        viewModel.onPayUpiTapped()
 
         assertEquals(
             "Your payment is awaiting verification",
@@ -253,10 +255,98 @@ class PaymentViewModelTest {
         assertEquals("pending-1", state.payment.id)
     }
 
+    @Test
+    fun newFlowShowsTheMethodChooserWithoutCreatingAnIntent() {
+        viewModel.onStartFlow("new")
+
+        assertEquals(PaymentUiState.ChoosingMethod, viewModel.uiState)
+        assertEquals(0, api.createCalls)
+    }
+
+    @Test
+    fun cashPathCreatesAndSubmitsThenShowsCashRequested() {
+        viewModel.onStartFlow("new")
+
+        viewModel.onPayCashTapped()
+
+        val state = assertIs<PaymentUiState.CashRequested>(viewModel.uiState)
+        assertEquals("pay-1", state.payment.id)
+        assertEquals("pay-1", api.submittedCashId)
+    }
+
+    @Test
+    fun cancelPathCancelsTheCashRequestThenSignalsDone() {
+        enterCashRequested()
+        var done = false
+
+        viewModel.onCancelCashRequest { done = true }
+
+        assertTrue(done)
+        assertEquals("pay-1", api.cancelledId)
+    }
+
+    @Test
+    fun cancelAndPayUpiCancelsThenRunsTheUpiFlow() {
+        enterCashRequested()
+        launcher.result = LaunchResult.Launched
+
+        viewModel.onCancelAndPayUpi()
+
+        assertEquals("pay-1", api.cancelledId)
+        // The UPI flow started on the freed slot: a fresh intent was created.
+        assertEquals(2, api.createCalls)
+        assertIs<PaymentUiState.AwaitingReturn>(viewModel.uiState)
+    }
+
+    @Test
+    fun upiDisabledGoesStraightToTheCashPath() {
+        api.config = PaymentConfig(upiEnabled = false)
+
+        viewModel.onStartFlow("new")
+
+        val state = assertIs<PaymentUiState.CashRequested>(viewModel.uiState)
+        assertEquals("pay-1", state.payment.id)
+        assertFalse(viewModel.upiEnabled)
+    }
+
+    @Test
+    fun cashSubmitConflictRecoversToCashRequested() {
+        api.onSubmitCash = { throw AppHttpException(409, "Already submitted", PaymentErrorCodes.PAYMENT_NOT_PENDING) }
+
+        viewModel.onStartFlow("new")
+        viewModel.onPayCashTapped()
+
+        val state = assertIs<PaymentUiState.CashRequested>(viewModel.uiState)
+        assertEquals("pay-1", state.payment.id)
+    }
+
+    @Test
+    fun availablePaymentMethodsOffersBothWhenUpiIsEnabled() {
+        assertEquals(
+            listOf(PaymentMethod.UPI, PaymentMethod.CASH),
+            availablePaymentMethods(PaymentConfig(upiEnabled = true)),
+        )
+    }
+
+    @Test
+    fun availablePaymentMethodsIsCashOnlyWhenUpiIsDisabled() {
+        assertEquals(
+            listOf(PaymentMethod.CASH),
+            availablePaymentMethods(PaymentConfig(upiEnabled = false)),
+        )
+    }
+
     private fun enterUtr() {
         launcher.result = LaunchResult.Launched
-        viewModel.onPayTapped()
+        viewModel.onPayUpiTapped()
         viewModel.onEnterUtrTapped()
+    }
+
+    private fun enterCashRequested() {
+        viewModel.onStartFlow("new")
+        assertIs<PaymentUiState.ChoosingMethod>(viewModel.uiState)
+        viewModel.onPayCashTapped()
+        assertIs<PaymentUiState.CashRequested>(viewModel.uiState)
     }
 
     private fun enterUtrWithProofAndUtr() {
@@ -289,10 +379,21 @@ class PaymentViewModelTest {
     private class FakePaymentApi : PaymentApi(HttpClient {}, "http://localhost") {
         var onCreate: (suspend () -> CreatePaymentResponse)? = null
         var onSubmit: (suspend () -> SubmitPaymentResponse)? = null
+        var onSubmitCash: (suspend () -> SubmitPaymentResponse)? = null
         var payments: List<Payment> = emptyList()
+        var config: PaymentConfig = PaymentConfig(upiEnabled = true, upiVpa = "vpa@bank", payeeName = "IIITNR")
+        var createCalls = 0
+        var submittedCashId: String? = null
+        var cancelledId: String? = null
 
-        override suspend fun createPaymentIntent(token: String): CreatePaymentResponse =
-            onCreate?.invoke() ?: error("createPaymentIntent not configured")
+        override suspend fun createPaymentIntent(token: String): CreatePaymentResponse {
+            createCalls++
+            return onCreate?.invoke()
+                ?: CreatePaymentResponse(
+                    payment = payment(),
+                    upi = PaymentUpiInfo("vpa@bank", "IIITNR", "ref-1"),
+                )
+        }
 
         override suspend fun submitPayment(
             token: String,
@@ -303,7 +404,26 @@ class PaymentViewModelTest {
         ): SubmitPaymentResponse =
             onSubmit?.invoke() ?: SubmitPaymentResponse(payment().copy(status = PaymentStatus.SUBMITTED))
 
-        override suspend fun getPaymentConfig(token: String): PaymentConfig = PaymentConfig("vpa@bank", "IIITNR")
+        override suspend fun submitCashPayment(
+            token: String,
+            paymentId: String,
+        ): SubmitPaymentResponse {
+            submittedCashId = paymentId
+            return onSubmitCash?.invoke()
+                ?: SubmitPaymentResponse(
+                    payment().copy(id = paymentId, status = PaymentStatus.SUBMITTED, method = PaymentMethod.CASH),
+                )
+        }
+
+        override suspend fun cancelPayment(
+            token: String,
+            paymentId: String,
+        ): CancelPaymentResponse {
+            cancelledId = paymentId
+            return CancelPaymentResponse(ok = true)
+        }
+
+        override suspend fun getPaymentConfig(token: String): PaymentConfig = config
 
         override suspend fun listMyPayments(token: String): MyPaymentsResponse = MyPaymentsResponse(payments)
     }

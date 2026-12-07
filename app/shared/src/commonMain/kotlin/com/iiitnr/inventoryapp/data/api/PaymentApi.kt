@@ -1,5 +1,6 @@
 package com.iiitnr.inventoryapp.data.api
 
+import com.iiitnr.inventoryapp.data.models.CancelPaymentResponse
 import com.iiitnr.inventoryapp.data.models.CreatePaymentResponse
 import com.iiitnr.inventoryapp.data.models.MyPaymentsResponse
 import com.iiitnr.inventoryapp.data.models.Payment
@@ -63,6 +64,26 @@ open class PaymentApi(
     open suspend fun getPaymentConfig(token: String): PaymentConfig =
         client
             .get("$baseUrl/payments/config") {
+                bearer(token)
+            }.body()
+
+    /** Submits a payment the student will hand over as cash at the office. */
+    open suspend fun submitCashPayment(
+        token: String,
+        paymentId: String,
+    ): SubmitPaymentResponse =
+        client
+            .post("$baseUrl/payments/$paymentId/submit-cash") {
+                bearer(token)
+            }.body()
+
+    /** Cancels a submitted cash payment; parses {"ok": true}. */
+    open suspend fun cancelPayment(
+        token: String,
+        paymentId: String,
+    ): CancelPaymentResponse =
+        client
+            .post("$baseUrl/payments/$paymentId/cancel") {
                 bearer(token)
             }.body()
 
