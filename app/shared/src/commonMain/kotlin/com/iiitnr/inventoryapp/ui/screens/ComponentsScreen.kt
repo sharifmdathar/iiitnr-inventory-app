@@ -34,6 +34,7 @@ import com.iiitnr.inventoryapp.data.models.Component
 import com.iiitnr.inventoryapp.data.models.ComponentCategory
 import com.iiitnr.inventoryapp.data.models.ComponentLocation
 import com.iiitnr.inventoryapp.data.models.ComponentRequest
+import com.iiitnr.inventoryapp.data.models.Request
 import com.iiitnr.inventoryapp.data.models.User
 import com.iiitnr.inventoryapp.data.models.UserRole
 import com.iiitnr.inventoryapp.ui.components.common.ResponsiveContent
@@ -47,6 +48,7 @@ import com.iiitnr.inventoryapp.ui.components.components.CartFAB
 import com.iiitnr.inventoryapp.ui.components.components.ComponentDialog
 import com.iiitnr.inventoryapp.ui.components.components.ComponentsContent
 import com.iiitnr.inventoryapp.ui.components.components.ComponentsTopBar
+import com.iiitnr.inventoryapp.ui.components.components.MergeRequestChoiceDialog
 import com.iiitnr.inventoryapp.ui.platform.CameraCaptureContent
 import com.iiitnr.inventoryapp.ui.platform.pickImage
 import kotlinx.coroutines.launch
@@ -240,6 +242,13 @@ fun ComponentsScreen(
             viewModel.cartError = null
         },
         onSubmitCart = { viewModel.submitRequest() },
+        showMergeChoiceDialog = viewModel.showMergeChoiceDialog,
+        mergeCandidates = viewModel.mergeCandidates,
+        selectedMergeRequestId = viewModel.selectedMergeRequestId,
+        onSelectMergeCandidate = { viewModel.selectMergeCandidate(it) },
+        onMergeIntoRequest = { viewModel.submitMerge() },
+        onSubmitAsNewRequest = { viewModel.submitAsNewRequest() },
+        onDismissMergeChoice = { viewModel.dismissMergeChoice() },
     )
 
     if (showCameraCapture) {
@@ -536,6 +545,13 @@ private fun ComponentsDialogs(
     onRemoveItem: (Component) -> Unit,
     onDismissCart: () -> Unit,
     onSubmitCart: () -> Unit,
+    showMergeChoiceDialog: Boolean,
+    mergeCandidates: List<Request>,
+    selectedMergeRequestId: String?,
+    onSelectMergeCandidate: (String) -> Unit,
+    onMergeIntoRequest: () -> Unit,
+    onSubmitAsNewRequest: () -> Unit,
+    onDismissMergeChoice: () -> Unit,
 ) {
     if (showEditDialog) {
         ComponentDialog(
@@ -581,6 +597,19 @@ private fun ComponentsDialogs(
             onRemoveItem = onRemoveItem,
             onDismiss = onDismissCart,
             onSubmit = onSubmitCart,
+        )
+    }
+
+    if (showMergeChoiceDialog) {
+        MergeRequestChoiceDialog(
+            pendingRequests = mergeCandidates,
+            selectedRequestId = selectedMergeRequestId,
+            facultyOptions = facultyOptions,
+            isSubmitting = isSubmittingRequest,
+            onSelectRequest = onSelectMergeCandidate,
+            onMerge = onMergeIntoRequest,
+            onCreateNew = onSubmitAsNewRequest,
+            onDismiss = onDismissMergeChoice,
         )
     }
 }

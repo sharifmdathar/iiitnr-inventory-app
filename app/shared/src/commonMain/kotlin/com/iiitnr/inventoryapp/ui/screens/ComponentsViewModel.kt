@@ -14,10 +14,13 @@ import com.iiitnr.inventoryapp.data.models.AppError
 import com.iiitnr.inventoryapp.data.models.Component
 import com.iiitnr.inventoryapp.data.models.ComponentRequest
 import com.iiitnr.inventoryapp.data.models.CreateRequestPayload
+import com.iiitnr.inventoryapp.data.models.MergeItemsPayload
+import com.iiitnr.inventoryapp.data.models.Request
 import com.iiitnr.inventoryapp.data.models.RequestItemPayload
 import com.iiitnr.inventoryapp.data.models.User
 import com.iiitnr.inventoryapp.data.models.UserRole
 import com.iiitnr.inventoryapp.data.storage.TokenManager
+import com.iiitnr.inventoryapp.ui.components.requests.mergeCandidateRequests
 import com.iiitnr.inventoryapp.utils.toAppError
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
@@ -86,6 +89,13 @@ class ComponentsViewModel(
         private set
     var pendingRequestsCount by mutableStateOf(0)
         private set
+
+    /** The user's own PENDING requests a new submission could be merged into. */
+    var mergeCandidates by mutableStateOf<List<Request>>(emptyList())
+        private set
+    var selectedMergeRequestId by mutableStateOf<String?>(null)
+        private set
+    var showMergeChoiceDialog by mutableStateOf(false)
 
     var editingComponent by mutableStateOf<Component?>(null)
     var showDeleteDialog by mutableStateOf<Component?>(null)
@@ -350,6 +360,11 @@ class ComponentsViewModel(
         }
     }
 
+    /**
+     * Submitting checks first whether the user already has a pending request:
+     * if so, the merge-choice dialog offers to add the cart to it instead of
+     * creating a second request.
+     */
     fun submitRequest() {
         val facultyId = selectedFacultyId
         val title = projectTitle.trim()
@@ -369,33 +384,132 @@ class ComponentsViewModel(
             try {
                 val token = tokenManager.token.first()
                 if (token != null) {
-                    val items =
-                        cartQuantities.map { (id, qty) ->
-                            RequestItemPayload(componentId = id, quantity = qty)
-                        }
-                    requestApiService.createRequest(
-                        token = token,
-                        payload =
-                            CreateRequestPayload(
-                                items = items,
-                                targetFacultyId = facultyId,
-                                projectTitle = title,
-                            ),
-                    )
-                    clearCart()
-                    showCartDialog = false
-                    _snackbarMessages.emit("Request submitted successfully")
-                    loadComponents(pollingMode = true)
+                    val pending =
+                        mergeCandidateRequests(
+                            requestApiService.getMyPendingRequests(token).requests,
+                            currentUserId,
+                        )
+                    if (pending.isNotEmpty()) {
+                        mergeCandidates = pending
+                        selectedMergeRequestId = pending.first().id
+                        showMergeChoiceDialog = true
+                    } else {
+                        createRequest(token, facultyId, title)
+                    }
                 }
             } catch (e: Exception) {
                 if (e is CancellationException) throw e
-                val reason = e.toAppError().message
-                cartError = "Failed to submit request: $reason. Stock was refreshed; adjust quantities."
-                loadComponents()
+                handleSubmitFailure(e, "submit request")
             } finally {
                 isSubmittingRequest = false
             }
         }
+    }
+
+    fun selectMergeCandidate(requestId: String) {
+        selectedMergeRequestId = requestId
+    }
+
+    fun dismissMergeChoice() {
+        showMergeChoiceDialog = false
+    }
+
+    /** Adds the cart to the chosen pending request, keeping its title and faculty. */
+    fun submitMerge() {
+        val requestId = selectedMergeRequestId ?: return
+        viewModelScope.launch {
+            isSubmittingRequest = true
+            cartError = null
+            try {
+                val token = tokenManager.token.first()
+                if (token != null) {
+                    requestApiService.mergeIntoRequest(
+                        token = token,
+                        id = requestId,
+                        payload = MergeItemsPayload(items = cartItemPayloads()),
+                    )
+                    finishSubmit("Items merged into your pending request")
+                }
+            } catch (e: Exception) {
+                if (e is CancellationException) throw e
+                handleSubmitFailure(e, "merge items")
+                // The merge target may have moved on (approved, rejected, …);
+                // the next submit re-checks what is still pending.
+                showMergeChoiceDialog = false
+            } finally {
+                isSubmittingRequest = false
+            }
+        }
+    }
+
+    fun submitAsNewRequest() {
+        val facultyId = selectedFacultyId
+        val title = projectTitle.trim()
+
+        if (facultyId == null) {
+            cartError = "Please select a faculty"
+            return
+        }
+        if (title.isBlank()) {
+            cartError = "Please enter a project title"
+            return
+        }
+
+        viewModelScope.launch {
+            isSubmittingRequest = true
+            cartError = null
+            try {
+                val token = tokenManager.token.first()
+                if (token != null) {
+                    createRequest(token, facultyId, title)
+                }
+            } catch (e: Exception) {
+                if (e is CancellationException) throw e
+                handleSubmitFailure(e, "submit request")
+                showMergeChoiceDialog = false
+            } finally {
+                isSubmittingRequest = false
+            }
+        }
+    }
+
+    private fun cartItemPayloads(): List<RequestItemPayload> =
+        cartQuantities.map { (id, qty) ->
+            RequestItemPayload(componentId = id, quantity = qty)
+        }
+
+    private suspend fun createRequest(
+        token: String,
+        facultyId: String,
+        title: String,
+    ) {
+        requestApiService.createRequest(
+            token = token,
+            payload =
+                CreateRequestPayload(
+                    items = cartItemPayloads(),
+                    targetFacultyId = facultyId,
+                    projectTitle = title,
+                ),
+        )
+        finishSubmit("Request submitted successfully")
+    }
+
+    private suspend fun finishSubmit(message: String) {
+        clearCart()
+        showCartDialog = false
+        showMergeChoiceDialog = false
+        _snackbarMessages.emit(message)
+        loadComponents(pollingMode = true)
+    }
+
+    private suspend fun handleSubmitFailure(
+        e: Exception,
+        action: String,
+    ) {
+        val reason = e.toAppError().message
+        cartError = "Failed to $action: $reason. Stock was refreshed; adjust quantities."
+        loadComponents()
     }
 
     fun deleteComponent(component: Component) {

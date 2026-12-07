@@ -2,6 +2,7 @@ package com.iiitnr.inventoryapp.data.api
 
 import com.iiitnr.inventoryapp.data.models.CreateRequestPayload
 import com.iiitnr.inventoryapp.data.models.FacultyResponse
+import com.iiitnr.inventoryapp.data.models.MergeItemsPayload
 import com.iiitnr.inventoryapp.data.models.RequestOtpResponse
 import com.iiitnr.inventoryapp.data.models.RequestResponse
 import com.iiitnr.inventoryapp.data.models.RequestsResponse
@@ -35,6 +36,32 @@ open class RequestApiService(
                 contentType(ContentType.Application.Json)
                 setBody(payload)
             }.body()
+
+    suspend fun mergeIntoRequest(
+        token: String,
+        id: String,
+        payload: MergeItemsPayload,
+    ): RequestResponse =
+        client
+            .post("$baseUrl/requests/$id/merge") {
+                bearer(token)
+                contentType(ContentType.Application.Json)
+                setBody(payload)
+            }.body()
+
+    /** The requests the current user submitted and could merge into. */
+    suspend fun getMyPendingRequests(token: String): RequestsResponse {
+        val response =
+            client.get("$baseUrl/requests") {
+                bearer(token)
+                parameter("status", "PENDING")
+                parameter("mine", "true")
+            }
+        if (response.status == HttpStatusCode.NoContent) {
+            return RequestsResponse(requests = emptyList())
+        }
+        return response.body()
+    }
 
     open suspend fun getRequests(
         token: String,

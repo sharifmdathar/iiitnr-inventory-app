@@ -35,6 +35,7 @@ interface CreateRequestBody {
 interface RequestQuery {
   userId?: string;
   status?: string;
+  mine?: string;
 }
 
 interface NormalizedItem {
@@ -48,6 +49,10 @@ interface UpdateStatusBody {
   rejectionReason?: string;
   issueItems?: IssueItemInput[];
   returnItems?: ReturnItemInput[];
+}
+
+interface MergeItemsBody {
+  items?: RequestItemInput[];
 }
 
 const createRequestSchema = {
@@ -69,6 +74,29 @@ const createRequestSchema = {
       },
       targetFacultyId: { type: 'string', maxLength: 100 },
       projectTitle: { type: 'string', minLength: 1, maxLength: 300 },
+    },
+    additionalProperties: false,
+  },
+} as const;
+
+const mergeItemsSchema = {
+  body: {
+    type: 'object',
+    required: ['items'],
+    properties: {
+      items: {
+        type: 'array',
+        minItems: 1,
+        maxItems: 100,
+        items: {
+          type: 'object',
+          properties: {
+            componentId: { type: 'string', maxLength: 100 },
+            quantity: { type: 'integer', minimum: 1 },
+          },
+          additionalProperties: false,
+        },
+      },
     },
     additionalProperties: false,
   },
@@ -326,6 +354,77 @@ async function handleCreateRequest(
   notifyRequestsUpdated();
 }
 
+async function handleMergeItems(req: FastifyRequest, reply: FastifyReply) {
+  const params = req.params as { id?: string };
+  const id = params?.id;
+  if (!id) {
+    reply.code(400).send({ error: 'request id is required' });
+    return;
+  }
+
+  const currentUser = getCurrentUser(req);
+  const currentUserId = currentUser?.sub;
+  if (!currentUserId) {
+    reply.code(401).send({ error: 'unauthorized' });
+    return;
+  }
+
+  const body = req.body as MergeItemsBody;
+  const itemsResult = normalizeAndValidateItems(body.items ?? []);
+  if (isValidationError(itemsResult)) {
+    reply.code(itemsResult.code).send({ error: itemsResult.message });
+    return;
+  }
+  const normalizedItems = itemsResult;
+
+  const existingRequest = await RequestService.fetchRequestWithItems(id);
+  if (!existingRequest) {
+    reply.code(404).send({ error: 'request not found' });
+    return;
+  }
+
+  const isOwner = existingRequest.userId === currentUserId;
+  if (!isOwner && !isAdminOrLA(currentUser.role)) {
+    reply.code(403).send({ error: 'forbidden: cannot merge into this request' });
+    return;
+  }
+
+  if (existingRequest.status !== RequestStatus.PENDING) {
+    reply.code(400).send({ error: 'only PENDING requests can be merged into' });
+    return;
+  }
+
+  const componentIds = normalizedItems.map((item) => item.componentId);
+  if (!(await RequestService.validateComponentsExist(componentIds))) {
+    reply.code(400).send({ error: 'one or more components not found' });
+    return;
+  }
+
+  // The transaction re-checks PENDING under the row lock, so a request that
+  // was approved between the fetch and the merge fails cleanly with a 400.
+  await RequestService.mergeItemsIntoRequestTransaction(existingRequest, normalizedItems);
+  const updatedRequest = await RequestService.fetchExactAndShapeRequest(existingRequest.id);
+
+  await logAudit(
+    {
+      userId: getUserIdFromRequest(req),
+      action: AuditActionType.UPDATE,
+      entityType: 'Request',
+      entityId: existingRequest.id,
+      oldValues: {
+        items: existingRequest.requestItems.map((item) => ({
+          componentId: item.componentId,
+          quantity: item.quantity,
+        })),
+      },
+      newValues: { items: updatedRequest?.items ?? [] },
+    },
+    req,
+  );
+
+  reply.send({ request: updatedRequest });
+}
+
 async function handleGetFaculty(
   app: { log: { error: (err: unknown) => void } },
   reply: FastifyReply,
@@ -349,6 +448,9 @@ async function handleGetRequests(
   const query = req.query as RequestQuery;
   const requestedUserId = query?.userId?.trim();
   const status = query?.status?.trim();
+  // `mine=true` always means "requests I submitted", even for faculty, whose
+  // default list is the requests targeting them.
+  const mineOnly = query.mine === 'true';
 
   if (status && !requestStatusValues.includes(status as RequestStatusValue)) {
     reply.code(400).send({ error: 'invalid status' });
@@ -364,8 +466,8 @@ async function handleGetRequests(
   const isFaculty = currentUser.role === UserRole.FACULTY;
 
   const requests = await RequestService.getRequests({
-    userId: isAdmin ? requestedUserId : currentUserId,
-    targetFacultyId: isFaculty ? currentUserId : undefined,
+    userId: mineOnly ? currentUserId : isAdmin ? requestedUserId : currentUserId,
+    targetFacultyId: !mineOnly && isFaculty ? currentUserId : undefined,
     status: status as RequestStatusValue,
   });
 
@@ -1069,6 +1171,12 @@ async function handleGenerateOtp(
 const requestsRoutes: FastifyPluginCallback = (app, _opts, done) => {
   app.post('/requests', { preHandler: requireAuth, schema: createRequestSchema }, (req, reply) =>
     handleCreateRequest(app, req, reply),
+  );
+
+  app.post(
+    '/requests/:id/merge',
+    { preHandler: requireAuth, schema: mergeItemsSchema },
+    (req, reply) => handleMergeItems(req, reply),
   );
 
   app.get('/faculty', { preHandler: requireAuth }, (_, reply) => handleGetFaculty(app, reply));

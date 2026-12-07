@@ -363,6 +363,236 @@ describe('Request API', () => {
     });
   });
 
+  describe('POST /requests/:id/merge - Merge items into a pending request', () => {
+    test('returns 401 without token', async () => {
+      const response = await app.inject({
+        method: 'POST',
+        url: '/requests/some-id/merge',
+        payload: { items: [{ componentId: 'component-1', quantity: 1 }] },
+      });
+
+      assert.equal(response.statusCode, 401);
+    });
+
+    test('returns 400 when items are missing', async () => {
+      const item = await createComponent({
+        name: 'Merge Missing Items',
+        totalQuantity: 5,
+        availableQuantity: 5,
+      });
+      createdComponentIds.push(item.id);
+      const req = await createRequest({
+        userId: studentId,
+        targetFacultyId: facultyId,
+        projectTitle: 'Merge Missing Items Request',
+        items: [{ componentId: item.id, quantity: 1 }],
+      });
+
+      const response = await app.inject({
+        method: 'POST',
+        url: `/requests/${req.id}/merge`,
+        headers: { authorization: `Bearer ${studentToken}` },
+        payload: {},
+      });
+
+      assert.equal(response.statusCode, 400);
+    });
+
+    test('returns 404 when the request does not exist', async () => {
+      const response = await app.inject({
+        method: 'POST',
+        url: `/requests/${randomUUID()}/merge`,
+        headers: { authorization: `Bearer ${studentToken}` },
+        payload: { items: [{ componentId: 'component-1', quantity: 1 }] },
+      });
+
+      assert.equal(response.statusCode, 404);
+    });
+
+    test('merges items into own pending request and reserves only the added stock', async () => {
+      const held = await createComponent({
+        name: 'Merge Held',
+        totalQuantity: 10,
+        availableQuantity: 10,
+      });
+      const fresh = await createComponent({
+        name: 'Merge Fresh',
+        totalQuantity: 5,
+        availableQuantity: 5,
+      });
+      createdComponentIds.push(held.id, fresh.id);
+      const req = await createRequest({
+        userId: studentId,
+        targetFacultyId: facultyId,
+        projectTitle: 'Merge Target',
+        items: [{ componentId: held.id, quantity: 2 }],
+      });
+
+      const response = await app.inject({
+        method: 'POST',
+        url: `/requests/${req.id}/merge`,
+        headers: { authorization: `Bearer ${studentToken}` },
+        payload: {
+          items: [
+            { componentId: held.id, quantity: 3 },
+            { componentId: fresh.id, quantity: 1 },
+          ],
+        },
+      });
+
+      assert.equal(response.statusCode, 200);
+      const body = response.json();
+      assert.equal(body.request.id, req.id);
+
+      const updated = await findRequestById(req.id);
+      const heldItem = updated?.items.find((i) => i.componentId === held.id);
+      const freshItem = updated?.items.find((i) => i.componentId === fresh.id);
+      assert.equal(heldItem?.quantity, 5);
+      assert.equal(freshItem?.quantity, 1);
+
+      const heldAfter = await findComponentById(held.id);
+      const freshAfter = await findComponentById(fresh.id);
+      assert.equal(heldAfter?.availableQuantity, 7);
+      assert.equal(freshAfter?.availableQuantity, 4);
+    });
+
+    test('returns 400 when merging into a non-pending request', async () => {
+      const item = await createComponent({
+        name: 'Merge Non Pending',
+        totalQuantity: 5,
+        availableQuantity: 5,
+      });
+      createdComponentIds.push(item.id);
+      const req = await createRequest({
+        userId: studentId,
+        targetFacultyId: facultyId,
+        projectTitle: 'Merge Non Pending Request',
+        status: 'APPROVED',
+        items: [{ componentId: item.id, quantity: 1 }],
+      });
+
+      const response = await app.inject({
+        method: 'POST',
+        url: `/requests/${req.id}/merge`,
+        headers: { authorization: `Bearer ${studentToken}` },
+        payload: { items: [{ componentId: item.id, quantity: 1 }] },
+      });
+
+      assert.equal(response.statusCode, 400);
+      assert.ok(response.json().error.includes('PENDING'));
+    });
+
+    test('student cannot merge into someone else request', async () => {
+      const item = await createComponent({
+        name: 'Merge Foreign',
+        totalQuantity: 5,
+        availableQuantity: 5,
+      });
+      createdComponentIds.push(item.id);
+      const req = await createRequest({
+        userId: adminUserId,
+        targetFacultyId: facultyId,
+        projectTitle: 'Merge Foreign Request',
+        items: [{ componentId: item.id, quantity: 1 }],
+      });
+
+      const response = await app.inject({
+        method: 'POST',
+        url: `/requests/${req.id}/merge`,
+        headers: { authorization: `Bearer ${studentToken}` },
+        payload: { items: [{ componentId: item.id, quantity: 1 }] },
+      });
+
+      assert.equal(response.statusCode, 403);
+    });
+
+    test('admin can merge into any pending request', async () => {
+      const item = await createComponent({
+        name: 'Merge By Admin',
+        totalQuantity: 5,
+        availableQuantity: 5,
+      });
+      createdComponentIds.push(item.id);
+      const req = await createRequest({
+        userId: studentId,
+        targetFacultyId: facultyId,
+        projectTitle: 'Merge By Admin Request',
+        items: [{ componentId: item.id, quantity: 1 }],
+      });
+
+      const response = await app.inject({
+        method: 'POST',
+        url: `/requests/${req.id}/merge`,
+        headers: { authorization: `Bearer ${adminToken}` },
+        payload: { items: [{ componentId: item.id, quantity: 2 }] },
+      });
+
+      assert.equal(response.statusCode, 200);
+      const updated = await findRequestById(req.id);
+      assert.equal(updated?.items.find((i) => i.componentId === item.id)?.quantity, 3);
+    });
+
+    test('insufficient stock rejects the merge and leaves the request unchanged', async () => {
+      const item = await createComponent({
+        name: 'Merge Shortage',
+        totalQuantity: 5,
+        availableQuantity: 1,
+      });
+      createdComponentIds.push(item.id);
+      const req = await createRequest({
+        userId: studentId,
+        targetFacultyId: facultyId,
+        projectTitle: 'Merge Shortage Request',
+        items: [{ componentId: item.id, quantity: 1 }],
+      });
+
+      const response = await app.inject({
+        method: 'POST',
+        url: `/requests/${req.id}/merge`,
+        headers: { authorization: `Bearer ${studentToken}` },
+        payload: { items: [{ componentId: item.id, quantity: 2 }] },
+      });
+
+      assert.equal(response.statusCode, 400);
+      assert.ok(response.json().error.includes('insufficient quantity'));
+
+      const updated = await findRequestById(req.id);
+      assert.equal(updated?.items.find((i) => i.componentId === item.id)?.quantity, 1);
+      const comp = await findComponentById(item.id);
+      assert.equal(comp?.availableQuantity, 1);
+    });
+
+    test('returns 400 for duplicate componentId in merge payload', async () => {
+      const item = await createComponent({
+        name: 'Merge Duplicate',
+        totalQuantity: 10,
+        availableQuantity: 10,
+      });
+      createdComponentIds.push(item.id);
+      const req = await createRequest({
+        userId: studentId,
+        targetFacultyId: facultyId,
+        projectTitle: 'Merge Duplicate Request',
+        items: [{ componentId: item.id, quantity: 1 }],
+      });
+
+      const response = await app.inject({
+        method: 'POST',
+        url: `/requests/${req.id}/merge`,
+        headers: { authorization: `Bearer ${studentToken}` },
+        payload: {
+          items: [
+            { componentId: item.id, quantity: 1 },
+            { componentId: item.id, quantity: 2 },
+          ],
+        },
+      });
+
+      assert.equal(response.statusCode, 400);
+      assert.ok(response.json().error.includes('duplicate componentId'));
+    });
+  });
+
   describe('DELETE /requests/:id - Retract request', () => {
     test('student can delete own pending request', async () => {
       const component = await createComponent({
@@ -511,6 +741,47 @@ describe('Request API', () => {
       const body = response.json();
       assert.equal(body.requests.length, 1);
       assert.equal(body.requests[0].userId, studentId);
+    });
+
+    test('mine=true returns own requests even for faculty', async () => {
+      const item = await createComponent({
+        name: 'Mine Filter',
+        totalQuantity: 5,
+        availableQuantity: 5,
+      });
+      createdComponentIds.push(item.id);
+
+      // A request the faculty submitted targeting someone else: the default
+      // faculty list (requests targeting them) must not include it.
+      const req = await createRequest({
+        userId: facultyId,
+        targetFacultyId: adminUserId,
+        projectTitle: 'Faculty Own Request',
+        items: [{ componentId: item.id, quantity: 1 }],
+      });
+
+      const mineResponse = await app.inject({
+        method: 'GET',
+        url: '/requests?mine=true',
+        headers: { authorization: `Bearer ${facultyToken}` },
+      });
+
+      assert.equal(mineResponse.statusCode, 200);
+      const mineBody = mineResponse.json();
+      assert.deepEqual(
+        mineBody.requests.map((r: { id: string }) => r.id),
+        [req.id],
+      );
+
+      const defaultResponse = await app.inject({
+        method: 'GET',
+        url: '/requests',
+        headers: { authorization: `Bearer ${facultyToken}` },
+      });
+
+      assert.equal(defaultResponse.statusCode, 200);
+      const defaultBody = defaultResponse.json();
+      assert.ok(!defaultBody.requests.some((r: { id: string }) => r.id === req.id));
     });
 
     test('admin can filter by user and status', async () => {

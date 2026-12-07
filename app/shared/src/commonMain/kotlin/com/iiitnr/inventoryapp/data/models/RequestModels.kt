@@ -55,6 +55,12 @@ data class CreateRequestPayload(
     val projectTitle: String,
 )
 
+/** Items added to an existing PENDING request instead of a new one. */
+@Serializable
+data class MergeItemsPayload(
+    val items: List<RequestItemPayload>,
+)
+
 @Serializable
 data class FacultyResponse(
     val faculty: List<User>,

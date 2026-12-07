@@ -20,6 +20,9 @@ preserved; grouping the file the same way just makes it easier to read.
 -->
 # Changelog
 
+## Unreleased
+- new: When you already have a pending request, submitting a new one offers to merge the items into it instead of creating a separate request
+
 ## 1.18.2
 - new: Admins and LAs can reject an approved request, with a reason
 - improved: Stock is reserved as soon as a request is submitted, so the catalog no longer shows items that are already spoken for

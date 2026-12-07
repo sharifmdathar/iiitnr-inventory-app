@@ -656,6 +656,85 @@ export async function createRequest(
   return requestId;
 }
 
+/**
+ * Adds items to a PENDING request. The extra quantities are reserved exactly
+ * like a fresh request: checked and decremented under the component row locks,
+ * and any shortfall rolls the whole merge back. A component the request
+ * already holds has the quantities summed into its existing line.
+ */
+export async function mergeItemsIntoRequestTransaction(
+  existingRequest: { id: string },
+  items: { componentId: string; quantity: number }[],
+) {
+  const componentIds = items.map((item) => item.componentId);
+  if (new Set(componentIds).size !== componentIds.length) {
+    throw new BadRequestError('duplicate componentId in request');
+  }
+
+  const now = new Date().toISOString();
+  await db.transaction(async (tx) => {
+    const [lockedRequest] = await tx
+      .select()
+      .from(request)
+      .where(eq(request.id, existingRequest.id))
+      .for('update');
+
+    if (!lockedRequest) {
+      throw new NotFoundError('Request', existingRequest.id);
+    }
+    if (lockedRequest.status !== RequestStatus.PENDING) {
+      throw new BadRequestError('only PENDING requests can be merged into');
+    }
+
+    const existingItems = await tx
+      .select()
+      .from(requestItem)
+      .where(eq(requestItem.requestId, existingRequest.id))
+      .orderBy(requestItem.id)
+      .for('update');
+
+    // Lock order request -> items -> components matches the other stock
+    // transactions, so a merge cannot deadlock against them.
+    const lockedComponents = await lockComponentsOrdered(tx, componentIds);
+    const reservations = items.map((item) => {
+      const comp = lockedComponents.get(item.componentId);
+      if (!comp || comp.availableQuantity < item.quantity) {
+        throw new InsufficientQuantityError(comp?.name ?? 'unknown', item.quantity);
+      }
+      return { item, comp };
+    });
+
+    for (const { item, comp } of reservations) {
+      await tx
+        .update(component)
+        .set({ availableQuantity: comp.availableQuantity - item.quantity, updatedAt: now })
+        .where(eq(component.id, item.componentId));
+    }
+
+    for (const item of items) {
+      const existing = existingItems.find((row) => row.componentId === item.componentId);
+      if (existing) {
+        await tx
+          .update(requestItem)
+          .set({ quantity: existing.quantity + item.quantity, updatedAt: now })
+          .where(eq(requestItem.id, existing.id));
+      } else {
+        await tx.insert(requestItem).values({
+          id: crypto.randomUUID(),
+          requestId: existingRequest.id,
+          componentId: item.componentId,
+          quantity: item.quantity,
+          createdAt: now,
+          updatedAt: now,
+        });
+      }
+    }
+
+    await tx.update(request).set({ updatedAt: now }).where(eq(request.id, existingRequest.id));
+  });
+  notifyRequestsUpdated();
+}
+
 export async function getFaculty() {
   return await db
     .select({ id: user.id, email: user.email, name: user.name, role: user.role })
