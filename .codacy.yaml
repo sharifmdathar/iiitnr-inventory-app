@@ -1,0 +1,11 @@
+---
+# Codacy configuration (https://docs.codacy.com)
+#
+# PostgreSQL repository. TSQLLint's rule set targets T-SQL, and its
+# "TSQLLint_set-quoted-identifier" pattern demands `SET QUOTED_IDENTIFIER ON`
+# near the top of every SQL file — a T-SQL session option PostgreSQL cannot
+# even parse (it errors with `syntax error at or near "ON"`), so satisfying it
+# would break the Drizzle migrations. Wrong-stack tool for this repo: off.
+engines:
+  tsqllint:
+    enabled: false
