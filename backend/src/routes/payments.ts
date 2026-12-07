@@ -313,23 +313,34 @@ const paymentsRoutes: FastifyPluginCallback = (app, _opts, done) => {
 
   app.post('/', { preHandler: requireAuth }, async (req, reply) => {
     const created = await createPaymentIntent(getCurrentUserId(req));
-    const { upiVpa, payeeName } = getPaymentConfig();
+    const config = getPaymentConfig();
 
     return reply.send({
       payment: toPaymentDto(created),
-      upi: {
-        upiVpa,
-        payeeName,
-        // NPCI caps `tr` at 35 alphanumeric characters, so the UUID's hyphens
-        // have to go: a 36-char value with dashes gets the intent accepted by
-        // the PSP and then rejected at debit time, which surfaces to the payer
-        // as a generic "UPI system is facing some technical issue".
-        reference: created.id.replaceAll('-', ''),
-      },
+      // null when the deployment is cash-only (no UPI config); the app then
+      // offers only the cash method.
+      upi: config
+        ? {
+            upiVpa: config.upiVpa,
+            payeeName: config.payeeName,
+            // NPCI caps `tr` at 35 alphanumeric characters, so the UUID's hyphens
+            // have to go: a 36-char value with dashes gets the intent accepted by
+            // the PSP and then rejected at debit time, which surfaces to the payer
+            // as a generic "UPI system is facing some technical issue".
+            reference: created.id.replaceAll('-', ''),
+          }
+        : null,
     });
   });
 
-  app.get('/config', { preHandler: requireAuth }, (_req, reply) => reply.send(getPaymentConfig()));
+  app.get('/config', { preHandler: requireAuth }, (_req, reply) => {
+    const config = getPaymentConfig();
+    return reply.send({
+      upiEnabled: config !== null,
+      upiVpa: config?.upiVpa ?? null,
+      payeeName: config?.payeeName ?? null,
+    });
+  });
 
   app.get('/mine', { preHandler: requireAuth }, async (req, reply) => {
     const payments = await listMyPayments(getCurrentUserId(req));

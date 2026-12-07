@@ -8,6 +8,7 @@ import { join } from 'node:path';
 import { and, eq, inArray } from 'drizzle-orm';
 import { buildApp } from '../src/app.js';
 import { db } from '../src/drizzle/db.js';
+import { validatePaymentConfigEnv } from '../src/services/PaymentService.js';
 import {
   auditLog,
   component,
@@ -184,6 +185,14 @@ function cancel(token: string, paymentId: string) {
   return app.inject({
     method: 'POST',
     url: `/payments/${paymentId}/cancel`,
+    headers: { authorization: `Bearer ${token}` },
+  });
+}
+
+function getConfig(token: string) {
+  return app.inject({
+    method: 'GET',
+    url: '/payments/config',
     headers: { authorization: `Bearer ${token}` },
   });
 }
@@ -762,18 +771,113 @@ describe('POST /payments/:id/submit', () => {
 });
 
 describe('GET /payments/config', () => {
-  test('returns the configured VPA + payee name', async () => {
-    const response = await app.inject({
-      method: 'GET',
-      url: '/payments/config',
-      headers: { authorization: `Bearer ${studentToken}` },
-    });
+  test('reports UPI enabled with the configured VPA + payee name', async () => {
+    const response = await getConfig(studentToken);
 
     assert.equal(response.statusCode, 200);
     assert.deepEqual(response.json(), {
+      upiEnabled: true,
       upiVpa: process.env.UPI_VPA,
       payeeName: process.env.UPI_PAYEE_NAME,
     });
+  });
+
+  test('reports upiEnabled=false when the UPI env vars are both unset', async () => {
+    const prevVpa = process.env.UPI_VPA;
+    const prevPayeeName = process.env.UPI_PAYEE_NAME;
+    delete process.env.UPI_VPA;
+    delete process.env.UPI_PAYEE_NAME;
+    try {
+      const response = await getConfig(studentToken);
+
+      assert.equal(response.statusCode, 200);
+      assert.deepEqual(response.json(), { upiEnabled: false, upiVpa: null, payeeName: null });
+    } finally {
+      process.env.UPI_VPA = prevVpa;
+      process.env.UPI_PAYEE_NAME = prevPayeeName;
+    }
+  });
+});
+
+describe('cash-only deployments (UPI optional)', () => {
+  test('POST /payments returns upi: null when the UPI env vars are unset', async () => {
+    await seedFine(studentId, 20);
+    const prevVpa = process.env.UPI_VPA;
+    const prevPayeeName = process.env.UPI_PAYEE_NAME;
+    delete process.env.UPI_VPA;
+    delete process.env.UPI_PAYEE_NAME;
+    try {
+      const response = await createIntent(studentToken);
+
+      assert.equal(response.statusCode, 200);
+      assert.equal(response.json().upi, null);
+      assert.equal(response.json().payment.status, 'PENDING');
+    } finally {
+      process.env.UPI_VPA = prevVpa;
+      process.env.UPI_PAYEE_NAME = prevPayeeName;
+    }
+  });
+
+  test('the UTR submit path keeps working for in-flight payments with UPI disabled', async () => {
+    await seedFine(studentId, 20);
+    const intent = await createIntent(studentToken);
+    assert.equal(intent.statusCode, 200);
+    const paymentId = intent.json().payment.id as string;
+
+    const prevVpa = process.env.UPI_VPA;
+    const prevPayeeName = process.env.UPI_PAYEE_NAME;
+    delete process.env.UPI_VPA;
+    delete process.env.UPI_PAYEE_NAME;
+    try {
+      const response = await submit(studentToken, paymentId, [
+        { name: 'utr', value: '100000000301' },
+        proofPart(),
+      ]);
+
+      assert.equal(response.statusCode, 200);
+      assert.equal(response.json().payment.status, 'SUBMITTED');
+      assert.equal(response.json().payment.method, 'UPI');
+    } finally {
+      process.env.UPI_VPA = prevVpa;
+      process.env.UPI_PAYEE_NAME = prevPayeeName;
+    }
+  });
+
+  test('the backend refuses to boot with exactly one UPI env var set', async () => {
+    const prevVpa = process.env.UPI_VPA;
+    delete process.env.UPI_VPA;
+    try {
+      await assert.rejects(
+        () => buildApp(),
+        /must be set together, or both left unset for cash-only deployments/,
+      );
+    } finally {
+      process.env.UPI_VPA = prevVpa;
+    }
+  });
+
+  test('validatePaymentConfigEnv accepts both-set and both-unset, rejects half-config', async () => {
+    const prevVpa = process.env.UPI_VPA;
+    const prevPayeeName = process.env.UPI_PAYEE_NAME;
+    try {
+      process.env.UPI_VPA = 'pay@upi';
+      process.env.UPI_PAYEE_NAME = 'Payee';
+      validatePaymentConfigEnv();
+
+      delete process.env.UPI_VPA;
+      delete process.env.UPI_PAYEE_NAME;
+      validatePaymentConfigEnv();
+
+      process.env.UPI_VPA = 'pay@upi';
+      assert.throws(() => validatePaymentConfigEnv(), /must be set together/);
+
+      delete process.env.UPI_VPA;
+      process.env.UPI_PAYEE_NAME = 'Payee';
+      assert.throws(() => validatePaymentConfigEnv(), /must be set together/);
+    } finally {
+      process.env.UPI_VPA = prevVpa;
+      process.env.UPI_PAYEE_NAME = prevPayeeName;
+    }
   });
 });
 

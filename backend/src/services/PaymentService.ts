@@ -737,17 +737,36 @@ export async function rejectPayment(
   return updated;
 }
 
-/** Institute UPI details handed to the app so it can build the UPI URI. */
-export function getPaymentConfig(): { upiVpa: string; payeeName: string } {
+/** Institute UPI details handed to the app so it can build the UPI URI.
+ *
+ * UPI is optional: both env vars set → UPI enabled, both unset → null
+ * (cash-only deployment). A half-configured pair is rejected at startup by
+ * validatePaymentConfigEnv, so at request time this never throws and simply
+ * degrades to cash-only.
+ */
+export function getPaymentConfig(): { upiVpa: string; payeeName: string } | null {
   const upiVpa = process.env.UPI_VPA?.trim();
   const payeeName = process.env.UPI_PAYEE_NAME?.trim();
 
-  if (!upiVpa) {
-    throw new Error('UPI_VPA is required');
-  }
-  if (!payeeName) {
-    throw new Error('UPI_PAYEE_NAME is required');
+  if (!upiVpa || !payeeName) {
+    return null;
   }
 
   return { upiVpa, payeeName };
+}
+
+/**
+ * Startup guard: UPI_VPA and UPI_PAYEE_NAME must be set together, or both
+ * left unset for cash-only deployments. Half-configured (exactly one set) is
+ * a configuration error the operator must fix before the server boots.
+ */
+export function validatePaymentConfigEnv(): void {
+  const upiVpa = process.env.UPI_VPA?.trim();
+  const payeeName = process.env.UPI_PAYEE_NAME?.trim();
+
+  if (Boolean(upiVpa) !== Boolean(payeeName)) {
+    throw new Error(
+      'UPI_VPA and UPI_PAYEE_NAME must be set together, or both left unset for cash-only deployments',
+    );
+  }
 }

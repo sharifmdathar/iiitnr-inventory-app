@@ -19,7 +19,7 @@ import { startRenewalChaseSweep } from './services/renewal-chase.js';
 import { startLateFeeSweep } from './services/late-fee.js';
 import { isMailEnabled } from './services/MailService.js';
 import { fanOutExpiredRequests } from './services/expiry-fanout.js';
-import { getPaymentConfig } from './services/PaymentService.js';
+import { validatePaymentConfigEnv } from './services/PaymentService.js';
 import { notifyRequestsUpdated } from './utils/events.js';
 import { DomainError, ForbiddenError } from './utils/errors.js';
 import { AUTH_TOKEN_TTL_SECONDS, SESSION_COOKIE_NAME } from './utils/session-cookie.js';
@@ -538,8 +538,9 @@ function setupRoutes(app: FastifyInstance) {
 export async function buildApp() {
   const env = getAppEnvironment();
 
-  // Fail fast when the institute UPI details are not configured.
-  getPaymentConfig();
+  // Fail fast on a half-configured UPI setup (exactly one of UPI_VPA /
+  // UPI_PAYEE_NAME set). Both unset is a valid cash-only deployment.
+  validatePaymentConfigEnv();
 
   const app = Fastify({
     bodyLimit: 11 * 1024 * 1024,
