@@ -23,8 +23,11 @@ preserved; grouping the file the same way just makes it easier to read.
 ## Unreleased
 - new: When you already have a pending request, submitting a new one offers to merge the items into it instead of creating a separate request
 - new: New notifications also show up in your device's own notification centre on Android, iOS and desktop while the app is running
-- improved: Notification texts read more naturally — plain project names and clear next steps instead of status codes like (ISSUED)
 - new: When an update is available it also shows up in your device's notification centre, and tapping it opens the download link
+- new: Pay your fines in cash at the office: pick cash instead of UPI when starting a payment, hand over the money, and an LA confirms receipt in the app
+- new: Cancel a cash payment request yourself before handing the money over, or switch it to UPI instead
+- improved: Notification texts read more naturally — plain project names and clear next steps instead of status codes like (ISSUED)
+- ui: Ended request badges now say whether the items were never returned, a fine is still due, or everything is resolved
 
 ## 1.18.2
 - new: Admins and LAs can reject an approved request, with a reason
