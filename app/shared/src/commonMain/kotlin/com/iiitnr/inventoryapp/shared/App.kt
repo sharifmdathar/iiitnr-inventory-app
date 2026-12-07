@@ -57,6 +57,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import org.koin.compose.koinInject
 
 private const val RESTORE_TIMEOUT_MS = 10_000L
+private const val UPDATE_DOWNLOAD_URL = "https://inventory.iiitnr.ac.in/download"
 
 @Composable
 fun App(
@@ -107,6 +108,14 @@ fun App(
             scope.launch {
                 try {
                     checkForUpdate()?.let { serverVersion ->
+                        systemNotifier.show(
+                            SystemNotification(
+                                id = "app-update-$serverVersion",
+                                title = "Update available",
+                                body = "Version $serverVersion is available.",
+                                openUrl = UPDATE_DOWNLOAD_URL,
+                            ),
+                        )
                         val result =
                             snackbarHostState.showSnackbar(
                                 message = "Update available: $serverVersion",
@@ -114,7 +123,7 @@ fun App(
                                 duration = androidx.compose.material3.SnackbarDuration.Short,
                             )
                         if (result == androidx.compose.material3.SnackbarResult.ActionPerformed) {
-                            onUpdateAction?.invoke() ?: uriHandler.openUri("https://inventory.iiitnr.ac.in/download")
+                            onUpdateAction?.invoke() ?: uriHandler.openUri(UPDATE_DOWNLOAD_URL)
                         }
                     }
                 } catch (e: Exception) {

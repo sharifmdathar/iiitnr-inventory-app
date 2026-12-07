@@ -6,6 +6,7 @@ data class SystemNotification(
     val id: String,
     val title: String,
     val body: String?,
+    val openUrl: String? = null,
 ) {
     companion object {
         fun from(notification: AppNotification): SystemNotification =

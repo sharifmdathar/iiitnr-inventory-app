@@ -2,6 +2,8 @@ package com.iiitnr.inventoryapp.utils
 
 import kotlinx.cinterop.ExperimentalForeignApi
 import platform.Foundation.NSObject
+import platform.Foundation.NSURL
+import platform.UIKit.UIApplication
 import platform.UserNotifications.UNAuthorizationOptionAlert
 import platform.UserNotifications.UNAuthorizationOptionBadge
 import platform.UserNotifications.UNAuthorizationOptionSound
@@ -12,9 +14,12 @@ import platform.UserNotifications.UNNotificationPresentationOptionList
 import platform.UserNotifications.UNNotificationPresentationOptionSound
 import platform.UserNotifications.UNNotificationPresentationOptions
 import platform.UserNotifications.UNNotificationRequest
+import platform.UserNotifications.UNNotificationResponse
 import platform.UserNotifications.UNNotificationSound
 import platform.UserNotifications.UNUserNotificationCenter
 import platform.UserNotifications.UNUserNotificationCenterDelegateProtocol
+
+private const val USER_INFO_URL_KEY = "openUrl"
 
 /**
  * Shows banners while the app is foregrounded: without a delegate the system
@@ -32,6 +37,21 @@ private class ForegroundBannerDelegate : NSObject(), UNUserNotificationCenterDel
                 UNNotificationPresentationOptionList or
                 UNNotificationPresentationOptionSound,
         )
+    }
+
+    override fun userNotificationCenter(
+        center: UNUserNotificationCenter,
+        didReceiveNotificationResponse: UNNotificationResponse,
+        withCompletionHandler: () -> Unit,
+    ) {
+        val urlString =
+            didReceiveNotificationResponse.notification.request.content.userInfo[USER_INFO_URL_KEY]
+                as? String
+        val url = urlString?.let { NSURL.URLWithString(it) }
+        if (url != null) {
+            UIApplication.sharedApplication.openURL(url)
+        }
+        withCompletionHandler()
     }
 }
 
@@ -58,6 +78,7 @@ private class IosSystemNotifier : SystemNotifier {
                 setTitle(notification.title)
                 notification.body?.let { body = it }
                 sound = UNNotificationSound.defaultSound()
+                notification.openUrl?.let { userInfo = mapOf<Any?, Any?>(USER_INFO_URL_KEY to it) }
             }
         val request = UNNotificationRequest.requestWithIdentifier(notification.id, content, null)
         center.addNotificationRequest(request, withCompletionHandler = null)

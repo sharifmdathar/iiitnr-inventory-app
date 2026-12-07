@@ -6,7 +6,9 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import androidx.core.app.ActivityCompat
 import androidx.core.app.NotificationCompat
@@ -59,17 +61,22 @@ private class AndroidSystemNotifier(
                 .setSmallIcon(R.drawable.ic_notification)
                 .setContentTitle(notification.title)
                 .setAutoCancel(true)
-                .setContentIntent(createContentIntent())
+                .setContentIntent(createContentIntent(notification))
         notification.body?.let { builder.setContentText(it) }
         manager.notify(notification.id.hashCode(), builder.build())
     }
 
-    private fun createContentIntent(): PendingIntent? {
-        val launchIntent = context.packageManager.getLaunchIntentForPackage(context.packageName) ?: return null
+    private fun createContentIntent(notification: SystemNotification): PendingIntent? {
+        val urlIntent = notification.openUrl?.let { Intent(Intent.ACTION_VIEW, Uri.parse(it)) }
+        val target =
+            urlIntent?.takeIf { it.resolveActivity(context.packageManager) != null }
+                ?: context.packageManager.getLaunchIntentForPackage(context.packageName)
+                ?: return null
+        target.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         return PendingIntent.getActivity(
             context,
             0,
-            launchIntent,
+            target,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
     }
