@@ -52,7 +52,7 @@ fun RequestCard(
     modifier: Modifier = Modifier,
     isSelected: Boolean = false,
 ) {
-    val statusColor = requestStatusColor(request.status)
+    val statusColor = requestStatusColor(request)
     val cardShape = RoundedCornerShape(12.dp)
     // Selection reuses the status hue so e.g. an Expired card gets a crisp red
     // border instead of a clashing primary blue one.
@@ -67,7 +67,7 @@ fun RequestCard(
         border = BorderStroke(borderWidth, borderColor),
         colors =
             CardDefaults.cardColors(
-                containerColor = requestCardColor(request.status, isSelected),
+                containerColor = requestCardColor(request, isSelected),
                 contentColor = MaterialTheme.colorScheme.onSurface,
             ),
     ) {
@@ -117,7 +117,7 @@ private fun RequestCardItems(request: Request) {
  */
 @Composable
 private fun requestCardColor(
-    status: RequestStatus,
+    request: Request,
     isSelected: Boolean = false,
 ): Color {
     val isDark = LocalIsDarkTheme.current
@@ -129,7 +129,7 @@ private fun requestCardColor(
         }
     return lerp(
         start = MaterialTheme.colorScheme.surfaceContainerLow,
-        stop = requestStatusColor(status),
+        stop = requestStatusColor(request),
         fraction = tintFraction,
     )
 }
@@ -160,7 +160,7 @@ internal fun RequestCardHeader(
                 color = MaterialTheme.colorScheme.primary,
             )
             Spacer(modifier = Modifier.height(4.dp))
-            StatusChip(status = request.status)
+            StatusChip(request = request)
         }
         RequestCardActions(
             request = request,
