@@ -28,6 +28,7 @@ import com.iiitnr.inventoryapp.data.Version
 import com.iiitnr.inventoryapp.data.api.AuthEvent
 import com.iiitnr.inventoryapp.data.api.AuthEventManager
 import com.iiitnr.inventoryapp.data.checkForUpdate
+import com.iiitnr.inventoryapp.data.notifications.NotificationStreamService
 import com.iiitnr.inventoryapp.data.storage.TokenManager
 import com.iiitnr.inventoryapp.data.storage.WhatsNewSettings
 import com.iiitnr.inventoryapp.data.storage.whatsNewEntriesToShow
@@ -47,6 +48,8 @@ import com.iiitnr.inventoryapp.ui.screens.UserManagementScreen
 import com.iiitnr.inventoryapp.ui.screens.admin.payment.PaymentVerificationDetailScreen
 import com.iiitnr.inventoryapp.ui.screens.admin.payment.PaymentVerificationsScreen
 import com.iiitnr.inventoryapp.ui.screens.payment.PaymentScreen
+import com.iiitnr.inventoryapp.utils.SystemNotification
+import com.iiitnr.inventoryapp.utils.SystemNotifier
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -66,6 +69,8 @@ fun App(
     tokenManager: TokenManager = koinInject(),
     whatsNewSettings: WhatsNewSettings = koinInject(),
     changelogRepository: ChangelogRepository = koinInject(),
+    notificationStreamService: NotificationStreamService = koinInject(),
+    systemNotifier: SystemNotifier = koinInject(),
 ) {
     Surface(modifier = Modifier.fillMaxSize()) {
         val navController = rememberNavController()
@@ -86,6 +91,13 @@ fun App(
         }
 
         LaunchedEffect(Unit) {
+            systemNotifier.requestPermission()
+            notificationStreamService.start(scope)
+            scope.launch {
+                notificationStreamService.events.collect { notification ->
+                    systemNotifier.show(SystemNotification.from(notification))
+                }
+            }
             scope.launch {
                 val token =
                     tokenManager.token.first()

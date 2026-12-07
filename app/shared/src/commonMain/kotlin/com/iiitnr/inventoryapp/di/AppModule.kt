@@ -2,6 +2,7 @@ package com.iiitnr.inventoryapp.di
 
 import com.iiitnr.inventoryapp.data.ChangelogRepository
 import com.iiitnr.inventoryapp.data.api.ApiClient
+import com.iiitnr.inventoryapp.data.notifications.NotificationStreamService
 import com.iiitnr.inventoryapp.data.storage.WhatsNewSettings
 import com.iiitnr.inventoryapp.data.storage.createWebKeyValueStore
 import com.iiitnr.inventoryapp.ui.platform.DefaultProofPicker
@@ -31,6 +32,7 @@ val apiModule =
         single { ApiClient.componentApiService }
         single { ApiClient.requestApiService }
         single { ApiClient.notificationApiService }
+        single { NotificationStreamService(get(), get()) }
         single { ApiClient.auditLogApiService }
         single { ApiClient.userApiService }
         single { ApiClient.versionApiService }
@@ -66,7 +68,7 @@ val viewModelModule =
         viewModel { AuthViewModel(get(), get()) }
         viewModel { ProfileViewModel(get(), get()) }
         viewModel { AuditLogViewModel(get(), get()) }
-        viewModel { NotificationsViewModel(get(), get()) }
+        viewModel { NotificationsViewModel(get(), get(), get()) }
         viewModel { UserManagementViewModel(get(), get()) }
     }
 

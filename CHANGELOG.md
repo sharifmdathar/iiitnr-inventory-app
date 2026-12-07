@@ -22,6 +22,7 @@ preserved; grouping the file the same way just makes it easier to read.
 
 ## Unreleased
 - new: When you already have a pending request, submitting a new one offers to merge the items into it instead of creating a separate request
+- new: New notifications also show up in your device's own notification centre on Android, iOS and desktop while the app is running
 
 ## 1.18.2
 - new: Admins and LAs can reject an approved request, with a reason
