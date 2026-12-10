@@ -260,23 +260,30 @@ async function handleUpdateUser(
     if (body.batch !== undefined) updateData.batch = sanitizeString(body.batch) || null;
     if (body.branch !== undefined) updateData.branch = sanitizeString(body.branch) || null;
 
-    const [updated] = await db
-      .update(user)
-      .set(updateData)
-      .where(eq(user.id, userId))
-      .returning(userPublicColumns);
+    // The user row and its lab assignments change together or not at all.
+    const result = await db.transaction(async (tx) => {
+      const [row] = await tx
+        .update(user)
+        .set(updateData)
+        .where(eq(user.id, userId))
+        .returning(userPublicColumns);
+      if (!row) return null;
 
-    if (!updated) {
+      const labs =
+        body.labs !== undefined
+          ? await setUserLabs(
+              userId,
+              body.labs.map((lab) => toLabValue(lab) as LocationValue),
+              tx,
+            )
+          : labsBefore;
+      return { updated: row, labsAfter: labs };
+    });
+
+    if (!result) {
       return reply.code(500).send({ error: 'failed to update user' });
     }
-
-    const labsAfter =
-      body.labs !== undefined
-        ? await setUserLabs(
-            userId,
-            body.labs.map((lab) => toLabValue(lab) as LocationValue),
-          )
-        : labsBefore;
+    const { updated, labsAfter } = result;
 
     await logAudit(
       {

@@ -393,11 +393,15 @@ export async function findOrCreateGoogleUser(
     });
 
     if (!created) throw new Error('User creation failed');
-    if (created.role === UserRole.LA && lab) {
-      await setUserLabs(created.id, [lab]);
+    // The requested lab is stored even when the account starts as STUDENT pending
+    // review. getLabScope grants nothing to non-LAs, so it only takes effect once
+    // an admin promotes the user to LA.
+    const requestedLabForLa = requestedRole === UserRole.LA ? lab : null;
+    if (requestedLabForLa) {
+      await setUserLabs(created.id, [requestedLabForLa]);
     }
     if (needsReview && requestedRole) {
-      void notifyRoleReviewRequest(created, requestedRole, role);
+      void notifyRoleReviewRequest(created, requestedRole, role, requestedLabForLa);
     }
     return created;
   }
@@ -623,8 +627,9 @@ async function handleGoogleAuth(
     return reply.code(400).send({ error: 'idToken is required' });
   }
 
-  // LA signup is impossible without a lab; the account is active immediately
-  // in that lab. Other roles must not send a lab.
+  // An LA request needs a lab. With an institute LA email the account is active in
+  // that lab at once; otherwise the lab is kept as the request and grants nothing
+  // until an admin promotes the user. A lab sent with any other role is ignored.
   if (role === UserRole.LA && !toLabValue(lab)) {
     return reply.code(400).send({ error: 'lab is required for lab assistants' });
   }

@@ -316,6 +316,8 @@ interface ValidCsvComponentInput {
   availableQuantity: number;
   category?: string;
   location: string;
+  /** 1-based data row in the uploaded CSV, used in error messages. */
+  rowNumber: number;
 }
 
 type CsvCellMap = Partial<
@@ -475,7 +477,7 @@ function parseCsvRows(
       continue;
     }
 
-    validInputs.push(input as ValidCsvComponentInput);
+    validInputs.push({ ...(input as Omit<ValidCsvComponentInput, 'rowNumber'>), rowNumber });
   }
 
   return { validInputs, errors };
@@ -548,11 +550,11 @@ async function handleImportComponentsCsv(
   const actorId = getUserIdFromRequest(req);
   if (!(await isAdmin(actorId ?? ''))) {
     const labs = await getLabScope(actorId ?? '');
-    validInputs.forEach((input, index) => {
+    validInputs.forEach((input) => {
       const lab = toLabValue(input.location);
       if (!lab || !labs.includes(lab)) {
         errors.push({
-          row: index + 1,
+          row: input.rowNumber,
           message: `location "${input.location}" is not one of your labs`,
         });
       }

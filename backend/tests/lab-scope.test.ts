@@ -18,6 +18,7 @@ import {
   UserRole,
 } from './helpers.js';
 import { findOrCreateGoogleUser } from '../src/routes/auth.js';
+import { getAssignedLabs, getLabScope } from '../src/services/lab-scope.js';
 import type { UserRoleValue } from '../src/utils/enums.js';
 
 let app: Awaited<ReturnType<typeof buildApp>>;
@@ -42,7 +43,7 @@ const createdUserIds: string[] = [];
 const createdComponentIds: string[] = [];
 
 const bearer = (token: string) => ({ authorization: `Bearer ${token}` });
-const tokenFor = (id: string, role: UserRole) =>
+const tokenFor = (id: string, role: (typeof UserRole)[keyof typeof UserRole]) =>
   app.jwt.sign({ sub: id, role }, { expiresIn: '1h' });
 
 async function submit(items: { componentId: string; quantity: number }[], token = studentToken) {
@@ -350,6 +351,72 @@ describe('lab scope — requests', () => {
     assert.equal(laRoboApprove.statusCode, 400); // only APPROVED -> REJECTED for staff
   });
 
+  test('LA keeps student powers on their own request in another lab, but not staff actions', async () => {
+    const created = await submit([{ componentId: roboComponentId, quantity: 1 }], laIotToken);
+    assert.equal(created.statusCode, 201);
+    const id = created.json().request.id as string;
+
+    const detail = await app.inject({
+      method: 'GET',
+      url: `/requests/${id}`,
+      headers: bearer(laIotToken),
+    });
+    assert.equal(detail.statusCode, 200);
+
+    const otp = await app.inject({
+      method: 'POST',
+      url: `/requests/${id}/otp`,
+      headers: bearer(laIotToken),
+    });
+    assert.equal(otp.statusCode, 200);
+
+    // Default list stays scoped to the LA's labs; mine=true shows their own submissions.
+    const scoped = await app.inject({ method: 'GET', url: '/requests', headers: bearer(laIotToken) });
+    const scopedIds = (scoped.json().requests as { id: string }[]).map((r) => r.id);
+    assert.equal(scopedIds.includes(id), false);
+
+    const mine = await app.inject({
+      method: 'GET',
+      url: '/requests?mine=true',
+      headers: bearer(laIotToken),
+    });
+    const mineIds = (mine.json().requests as { id: string }[]).map((r) => r.id);
+    assert.equal(mineIds.includes(id), true);
+
+    // Staff-only transitions stay scoped to the LA's own labs.
+    const selfApprove = await transition(id, 'APPROVED', laIotToken);
+    assert.equal(selfApprove.statusCode, 404);
+
+    const remove = await app.inject({
+      method: 'DELETE',
+      url: `/requests/${id}`,
+      headers: bearer(laIotToken),
+    });
+    assert.equal(remove.statusCode, 204);
+  });
+
+  test('LA can request a renewal on their own request in another lab', async () => {
+    const created = await submit([{ componentId: roboComponentId, quantity: 1 }], laIotToken);
+    const id = created.json().request.id as string;
+
+    assert.equal((await transition(id, 'APPROVED', facultyToken)).statusCode, 200);
+    const issue = await app.inject({
+      method: 'PUT',
+      url: `/requests/${id}`,
+      headers: bearer(laRoboToken),
+      payload: { status: 'ISSUED', issueItems: [{ componentId: roboComponentId, quantity: 1 }] },
+    });
+    assert.equal(issue.statusCode, 200);
+
+    const renew = await app.inject({
+      method: 'PUT',
+      url: `/requests/${id}`,
+      headers: bearer(laIotToken),
+      payload: { status: 'REQUESTED_RENEW', lastRenewReason: 'Need more time' },
+    });
+    assert.equal(renew.statusCode, 200);
+  });
+
   test('LA can act on requests in their own lab; issue and return stay scoped', async () => {
     const created = await submit([{ componentId: iotComponentId, quantity: 2 }]);
     const id = created.json().request.id as string;
@@ -500,6 +567,39 @@ describe('lab scope — staff fan-out and user management', () => {
       headers: bearer(adminToken),
       payload: { labs: ['IoT Lab'] },
     });
+  });
+});
+
+describe('lab scope — signup review', () => {
+  test('a requested LA lab is stored for a student pending review and grants nothing', async () => {
+    const email = `scope-pending-la_${randomUUID()}@example.com`;
+    const created = await findOrCreateGoogleUser(
+      `google-${randomUUID()}`,
+      email,
+      'Pending LA',
+      null,
+      UserRole.LA as UserRoleValue,
+      'Robo_Lab',
+    );
+    createdUserIds.push(created.id);
+
+    assert.equal(created.role, UserRole.STUDENT);
+    assert.deepEqual(await getAssignedLabs(created.id), ['Robo_Lab']);
+    assert.deepEqual(await getLabScope(created.id), []);
+  });
+
+  test('a lab sent with a non-LA role is ignored', async () => {
+    const created = await findOrCreateGoogleUser(
+      `google-${randomUUID()}`,
+      `scope-plain-student_${randomUUID()}@example.com`,
+      'Plain Student',
+      null,
+      UserRole.STUDENT as UserRoleValue,
+      'Robo_Lab',
+    );
+    createdUserIds.push(created.id);
+
+    assert.deepEqual(await getAssignedLabs(created.id), []);
   });
 });
 

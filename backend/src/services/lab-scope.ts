@@ -83,11 +83,15 @@ export async function canAccessLab(
 }
 
 /** Lab sets assigned to a user — exclusively an admin operation. */
-export async function setUserLabs(userId: string, labs: LocationValue[]): Promise<LocationValue[]> {
+export async function setUserLabs(
+  userId: string,
+  labs: LocationValue[],
+  executor: Pick<typeof db, 'delete' | 'insert'> = db,
+): Promise<LocationValue[]> {
   const unique = [...new Set(labs)];
-  await db.delete(userLab).where(eq(userLab.userId, userId));
+  await executor.delete(userLab).where(eq(userLab.userId, userId));
   if (unique.length > 0) {
-    await db.insert(userLab).values(
+    await executor.insert(userLab).values(
       unique.map((lab) => ({
         userId,
         lab,

@@ -153,8 +153,11 @@ function getCurrentUser(req: FastifyRequest): CurrentUser {
 async function requestVisibleToStaff(
   currentUser: CurrentUser,
   lab: LocationValue | null | undefined,
+  ownerId?: string | null,
 ): Promise<boolean> {
   if (currentUser.role !== UserRole.LA) return true;
+  // An LA keeps every student power on their own requests, in any lab.
+  if (ownerId && ownerId === currentUser.sub) return true;
   return canAccessLab({ id: currentUser.sub ?? '', role: currentUser.role }, lab);
 }
 
@@ -163,8 +166,9 @@ async function denyOtherLabRequest(
   currentUser: CurrentUser,
   lab: LocationValue | null | undefined,
   reply: FastifyReply,
+  ownerId?: string | null,
 ): Promise<boolean> {
-  if (await requestVisibleToStaff(currentUser, lab)) return false;
+  if (await requestVisibleToStaff(currentUser, lab, ownerId)) return false;
   reply.code(404).send({ error: 'request not found' });
   return true;
 }
@@ -435,7 +439,9 @@ async function handleMergeItems(req: FastifyRequest, reply: FastifyReply) {
     return;
   }
 
-  if (await denyOtherLabRequest(currentUser, existingRequest.lab, reply)) return;
+  if (await denyOtherLabRequest(currentUser, existingRequest.lab, reply, existingRequest.userId)) {
+    return;
+  }
 
   const mergedLabs = await RequestService.getLabsForComponents(componentIds);
   const existingLab =
@@ -520,8 +526,9 @@ async function handleGetRequests(
   const isAdmin = isAdminOrLA(currentUser.role);
   const isFaculty = currentUser.role === UserRole.FACULTY;
 
+  // `mine=true` is the LA's own submissions in any lab, so it skips the lab scope.
   const scopedLabs =
-    currentUser.role === UserRole.LA
+    currentUser.role === UserRole.LA && !mineOnly
       ? requestedLab
         ? (await getLabScope(currentUserId)).filter((lab) => lab === requestedLab)
         : await getLabScope(currentUserId)
@@ -571,7 +578,7 @@ async function handleGetRequestById(
     return;
   }
 
-  if (await denyOtherLabRequest(currentUser, shaped.lab, reply)) return;
+  if (await denyOtherLabRequest(currentUser, shaped.lab, reply, shaped.userId)) return;
 
   const isAdminOrLAUser = isAdminOrLA(currentUser.role);
 
@@ -994,7 +1001,13 @@ async function handleUpdateRequestStatus(
     return;
   }
 
-  if (await denyOtherLabRequest(currentUser, existingRequest.lab, reply)) return;
+  // An LA may ask for a renewal on their own request in any lab, like a student.
+  // Every other transition stays limited to the LA's assigned labs.
+  const isOwnRenewalRequest =
+    existingRequest.userId === currentUserId && newStatus === RequestStatus.REQUESTED_RENEW;
+  if (!isOwnRenewalRequest && (await denyOtherLabRequest(currentUser, existingRequest.lab, reply))) {
+    return;
+  }
 
   // Data-driven dispatch: adding a new updatable status means adding one
   // entry here (plus its handler, enum value, ACTIVE_LOAN_STATUSES and
@@ -1098,7 +1111,9 @@ async function handleDeleteRequest(
     return;
   }
 
-  if (await denyOtherLabRequest(currentUser, existingRequest.lab, reply)) return;
+  if (await denyOtherLabRequest(currentUser, existingRequest.lab, reply, existingRequest.userId)) {
+    return;
+  }
 
   const authError = canDeleteRequest(currentUser, existingRequest);
   if (authError) {
@@ -1227,7 +1242,7 @@ async function handleGenerateOtp(
     return;
   }
 
-  if (await denyOtherLabRequest(currentUser, existing.lab, reply)) return;
+  if (await denyOtherLabRequest(currentUser, existing.lab, reply, existing.userId)) return;
 
   if (
     !isAdminOrLA(currentUser.role) &&

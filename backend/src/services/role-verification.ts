@@ -1,6 +1,6 @@
 import { isMailEnabled } from './MailService.js';
 import { sendDirectEmail } from './email-service.js';
-import type { UserRoleValue } from '../utils/enums.js';
+import type { LocationValue, UserRoleValue } from '../utils/enums.js';
 
 interface SignupUser {
   id: string;
@@ -16,6 +16,7 @@ export async function notifyRoleReviewRequest(
   user: SignupUser,
   requestedRole: UserRoleValue,
   grantedRole: UserRoleValue,
+  requestedLab?: LocationValue | null,
 ): Promise<void> {
   if (!isMailEnabled()) return;
 
@@ -33,6 +34,7 @@ export async function notifyRoleReviewRequest(
     `Name: ${user.name ?? '(no name)'}`,
     `Email: ${user.email}`,
     `Requested role: ${requestedRole}`,
+    ...(requestedLab ? [`Requested lab: ${requestedLab.replace(/_/g, ' ')}`] : []),
     `Outcome: ${outcome}`,
     '',
     'Review and elevate them under Manage Users in the app.',
