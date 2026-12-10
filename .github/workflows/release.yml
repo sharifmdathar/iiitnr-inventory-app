@@ -190,9 +190,6 @@ jobs:
             exit 1
           fi
 
-      - name: Install ImageMagick and libfuse2 (for AppImage)
-        run: sudo apt-get update && sudo apt-get install -y imagemagick libfuse2
-
       - name: Prepare AppDir for AppImage
         run: |
           APP_SRC="app/desktop/build/compose/binaries/main/app/IIITNR Inventory App"
@@ -220,7 +217,8 @@ jobs:
           elif [ -f "app/desktop/icon.png" ]; then
             cp "app/desktop/icon.png" "$APPDIR/iiitnr-inventory-app.png"
           else
-            convert -size 256x256 xc:'#1976D2' "$APPDIR/iiitnr-inventory-app.png"
+            echo "::error::no app icon found for the AppImage"
+            exit 1
           fi
           echo "APPDIR=$APPDIR" >> $GITHUB_ENV
 
@@ -230,6 +228,8 @@ jobs:
           chmod +x appimagetool.AppImage
 
       - name: Build AppImage
+        env:
+          APPIMAGE_EXTRACT_AND_RUN: 1
         run: |
           ./appimagetool.AppImage "$APPDIR" IIITNR-Inventory-App.AppImage
 
