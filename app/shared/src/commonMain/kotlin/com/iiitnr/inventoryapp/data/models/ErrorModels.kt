@@ -19,7 +19,7 @@ sealed class AppError(
 ) {
     data class NetworkError(
         val originalException: Throwable,
-    ) : AppError("Network error occurred")
+    ) : AppError("Can't reach the server. Check your connection and try again.")
 
     data class ApiError(
         override val message: String,

@@ -6,6 +6,7 @@ import com.iiitnr.inventoryapp.data.models.AppHttpException
 import io.ktor.client.plugins.ResponseException
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.HttpStatusCode
+import kotlinx.io.IOException
 import kotlinx.serialization.json.Json
 
 private val json = Json { ignoreUnknownKeys = true }
@@ -42,5 +43,13 @@ suspend fun Throwable.toAppError(): AppError =
             }
         }
 
-        else -> AppError.Unknown(this)
+        is IOException -> AppError.NetworkError(this)
+
+        // shortcut: wasmJs engine throws a plain Error, so match its message; use a typed one if Ktor adds it
+        else ->
+            if (message?.contains("Fail to fetch") == true) {
+                AppError.NetworkError(this)
+            } else {
+                AppError.Unknown(this)
+            }
     }
