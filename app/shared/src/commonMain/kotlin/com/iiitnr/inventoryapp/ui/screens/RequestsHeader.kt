@@ -16,8 +16,8 @@ import com.iiitnr.inventoryapp.data.models.RequestStatus
 import com.iiitnr.inventoryapp.ui.components.common.SearchBar
 import com.iiitnr.inventoryapp.ui.components.common.WideContentWidth
 import com.iiitnr.inventoryapp.ui.components.requests.LabFilterDropdown
+import com.iiitnr.inventoryapp.ui.components.requests.MyRequestsToggle
 import com.iiitnr.inventoryapp.ui.components.requests.RequestStatusFilterRow
-import com.iiitnr.inventoryapp.ui.components.requests.isLabFilterActive
 
 /** Search + status filters, centred and capped above a divider. */
 @Composable
@@ -26,8 +26,8 @@ internal fun RequestsHeader(
     onSearchQueryChange: (String) -> Unit,
     statusFilter: Set<RequestStatus>,
     onStatusFilterChange: (Set<RequestStatus>) -> Unit,
-    labFilter: ComponentLocation? = null,
-    onLabFilterChange: (ComponentLocation?) -> Unit = {},
+    labFilter: Set<ComponentLocation> = emptySet(),
+    onLabFilterChange: (Set<ComponentLocation>) -> Unit = {},
     labOptions: List<ComponentLocation> = emptyList(),
     showMine: Boolean = false,
     onShowMineChange: ((Boolean) -> Unit)? = null,
@@ -51,24 +51,24 @@ internal fun RequestsHeader(
                 modifier = Modifier.fillMaxWidth(),
             )
 
-            val hasLabFilter = labOptions.isNotEmpty() || onShowMineChange != null
             RequestStatusFilterRow(
                 statusFilter = statusFilter,
                 onStatusFilterChange = onStatusFilterChange,
-                extraFilterActive = hasLabFilter && isLabFilterActive(showMine, labFilter),
+                extraFilterActive = labFilter.isNotEmpty() || showMine,
                 onClearExtraFilters = {
                     onShowMineChange?.invoke(false)
-                    onLabFilterChange(null)
+                    onLabFilterChange(emptySet())
                 },
             ) {
-                if (hasLabFilter) {
+                if (labOptions.isNotEmpty()) {
                     LabFilterDropdown(
                         labFilter = labFilter,
                         onLabFilterChange = onLabFilterChange,
                         labOptions = labOptions,
-                        showMine = showMine,
-                        onShowMineChange = onShowMineChange,
                     )
+                }
+                if (onShowMineChange != null) {
+                    MyRequestsToggle(selected = showMine, onSelectedChange = onShowMineChange)
                 }
             }
         }

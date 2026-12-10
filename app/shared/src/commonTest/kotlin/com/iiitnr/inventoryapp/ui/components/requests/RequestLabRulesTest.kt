@@ -47,28 +47,25 @@ class RequestLabRulesTest {
     }
 
     @Test
-    fun myLabsChipIsSelectedOnlyWithoutMineOrLabFilter() {
-        assertEquals(true, isMyLabsChipSelected(showMine = false, labFilter = null))
-        assertEquals(false, isMyLabsChipSelected(showMine = true, labFilter = null))
-        assertEquals(false, isMyLabsChipSelected(showMine = false, labFilter = ComponentLocation.IOT_LAB))
-    }
-
-    @Test
-    fun labChipIsDeselectedWhileMineIsActive() {
+    fun toggleLabAddsAndRemovesLabs() {
         val iot = ComponentLocation.IOT_LAB
-        assertEquals(true, isLabChipSelected(showMine = false, labFilter = iot, lab = iot))
-        assertEquals(false, isLabChipSelected(showMine = true, labFilter = iot, lab = iot))
-        assertEquals(false, isLabChipSelected(showMine = false, labFilter = iot, lab = ComponentLocation.ROBO_LAB))
+        val robo = ComponentLocation.ROBO_LAB
+        assertEquals(setOf(iot), toggleLab(emptySet(), iot))
+        assertEquals(setOf(iot, robo), toggleLab(setOf(iot), robo))
+        assertEquals(setOf(robo), toggleLab(setOf(iot, robo), iot))
     }
 
     @Test
-    fun labDropdownTitleAndActiveStateFollowTheSelection() {
-        assertEquals("Labs", labFilterButtonTitle(showMine = false, labFilter = null))
-        assertEquals("Mine", labFilterButtonTitle(showMine = true, labFilter = null))
-        assertEquals("IoT Lab", labFilterButtonTitle(showMine = false, labFilter = ComponentLocation.IOT_LAB))
-        assertEquals(false, isLabFilterActive(showMine = false, labFilter = null))
-        assertEquals(true, isLabFilterActive(showMine = true, labFilter = null))
-        assertEquals(true, isLabFilterActive(showMine = false, labFilter = ComponentLocation.ROBO_LAB))
+    fun filterRequestsKeepsRequestsFromAnySelectedLab() {
+        val requests =
+            listOf(
+                request("r1", "IoT_Lab"),
+                request("r2", "Robo_Lab"),
+                request("r3", "VLSI_Lab"),
+            )
+        val selected = setOf(ComponentLocation.IOT_LAB, ComponentLocation.ROBO_LAB)
+
+        assertEquals(listOf("r1", "r2"), filterRequests(requests, "", emptySet(), selected).map { it.id })
     }
 
     @Test
@@ -82,11 +79,11 @@ class RequestLabRulesTest {
 
         assertEquals(
             listOf("r1"),
-            filterRequests(requests, "", emptySet(), ComponentLocation.IOT_LAB).map { it.id },
+            filterRequests(requests, "", emptySet(), setOf(ComponentLocation.IOT_LAB)).map { it.id },
         )
         assertEquals(
             listOf("r1", "r2", "r3"),
-            filterRequests(requests, "", emptySet(), null).map { it.id },
+            filterRequests(requests, "", emptySet(), emptySet()).map { it.id },
         )
     }
 
@@ -103,11 +100,11 @@ class RequestLabRulesTest {
 
         assertEquals(
             listOf("r1", "r2", "r4"),
-            filterRequests(requests, "", pendingOrApproved, null).map { it.id },
+            filterRequests(requests, "", pendingOrApproved, emptySet()).map { it.id },
         )
         assertEquals(
             listOf("r1", "r2"),
-            filterRequests(requests, "", pendingOrApproved, ComponentLocation.IOT_LAB).map { it.id },
+            filterRequests(requests, "", pendingOrApproved, setOf(ComponentLocation.IOT_LAB)).map { it.id },
         )
     }
 }

@@ -97,7 +97,7 @@ fun RequestStatusFilterRow(
 
 /** Chevron when nothing is selected, otherwise the count in a square of the same size. */
 @Composable
-private fun FilterIndicator(count: Int) {
+internal fun FilterIndicator(count: Int) {
     if (count > 0) {
         Box(
             modifier = Modifier.size(18.dp).background(MaterialTheme.colorScheme.primary, RoundedCornerShape(4.dp)),

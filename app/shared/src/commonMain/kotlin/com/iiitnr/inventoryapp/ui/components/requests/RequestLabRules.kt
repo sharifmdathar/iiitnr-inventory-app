@@ -23,43 +23,22 @@ fun visibleRequestLabsForUser(user: User?): List<ComponentLocation> {
     return if (labs.size > 1) labs else emptyList()
 }
 
-fun isMyLabsChipSelected(
-    showMine: Boolean,
-    labFilter: ComponentLocation?,
-): Boolean = !showMine && labFilter == null
-
-fun isLabChipSelected(
-    showMine: Boolean,
-    labFilter: ComponentLocation?,
+fun toggleLab(
+    selected: Set<ComponentLocation>,
     lab: ComponentLocation,
-): Boolean = !showMine && labFilter == lab
-
-fun isLabFilterActive(
-    showMine: Boolean,
-    labFilter: ComponentLocation?,
-): Boolean = showMine || labFilter != null
-
-fun labFilterButtonTitle(
-    showMine: Boolean,
-    labFilter: ComponentLocation?,
-): String =
-    when {
-        showMine -> "Mine"
-        labFilter != null -> labFilter.label
-        else -> "Labs"
-    }
+): Set<ComponentLocation> = if (lab in selected) selected - lab else selected + lab
 
 /** Filters requests by status, lab, and free-text query across titles, users, and items. */
 fun filterRequests(
     requests: List<Request>,
     searchQuery: String,
     statusFilter: Set<RequestStatus>,
-    labFilter: ComponentLocation?,
+    labFilter: Set<ComponentLocation>,
 ): List<Request> {
     val query = searchQuery.trim()
     return requests.filter { request ->
         val matchesStatus = matchesStatusFilter(statusFilter, request.status)
-        val matchesLab = labFilter?.let { lab -> ComponentLocation.fromRaw(request.lab) == lab } ?: true
+        val matchesLab = labFilter.isEmpty() || ComponentLocation.fromRaw(request.lab) in labFilter
         val textMatches =
             listOfNotNull(
                 request.projectTitle,

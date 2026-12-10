@@ -3,17 +3,12 @@ package com.iiitnr.inventoryapp.ui.components.requests
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -28,23 +23,11 @@ import com.iiitnr.inventoryapp.ui.components.common.handCursor
 
 @Composable
 internal fun LabFilterDropdown(
-    labFilter: ComponentLocation?,
-    onLabFilterChange: (ComponentLocation?) -> Unit,
+    labFilter: Set<ComponentLocation>,
+    onLabFilterChange: (Set<ComponentLocation>) -> Unit,
     labOptions: List<ComponentLocation>,
-    showMine: Boolean,
-    onShowMineChange: ((Boolean) -> Unit)?,
 ) {
     var expanded by remember { mutableStateOf(false) }
-    val isActive = isLabFilterActive(showMine, labFilter)
-
-    fun select(
-        mine: Boolean,
-        lab: ComponentLocation?,
-    ) {
-        onShowMineChange?.invoke(mine)
-        onLabFilterChange(lab)
-        expanded = false
-    }
 
     Box {
         TextButton(
@@ -53,49 +36,58 @@ internal fun LabFilterDropdown(
             modifier = Modifier.handCursor(),
         ) {
             Text(
-                text = labFilterButtonTitle(showMine, labFilter),
+                text = "Labs",
                 style = MaterialTheme.typography.labelMedium,
                 maxLines = 1,
                 softWrap = false,
                 color =
-                    if (isActive) {
+                    if (labFilter.isNotEmpty()) {
                         MaterialTheme.colorScheme.primary
                     } else {
                         MaterialTheme.colorScheme.onSurfaceVariant
                     },
             )
             Spacer(Modifier.width(2.dp))
-            Icon(Icons.Filled.KeyboardArrowDown, contentDescription = null, modifier = Modifier.size(18.dp))
+            FilterIndicator(labFilter.size)
         }
         DropdownMenu(
             expanded = expanded,
             onDismissRequest = { expanded = false },
             modifier = Modifier.widthIn(min = 200.dp),
         ) {
-            if (onShowMineChange != null) {
-                LabMenuItem("My labs", isMyLabsChipSelected(showMine, labFilter)) { select(false, null) }
-                LabMenuItem("Mine", showMine) { select(true, null) }
-            } else {
-                LabMenuItem("All labs", isMyLabsChipSelected(showMine, labFilter)) { select(false, null) }
-            }
-            if (labOptions.isNotEmpty()) HorizontalDivider()
             labOptions.forEach { lab ->
-                LabMenuItem(lab.label, isLabChipSelected(showMine, labFilter, lab)) { select(false, lab) }
+                DropdownMenuItem(
+                    text = { Text(lab.label) },
+                    leadingIcon = { Checkbox(checked = lab in labFilter, onCheckedChange = null) },
+                    onClick = { onLabFilterChange(toggleLab(labFilter, lab)) },
+                    modifier = Modifier.handCursor(),
+                )
             }
         }
     }
 }
 
 @Composable
-private fun LabMenuItem(
-    text: String,
+internal fun MyRequestsToggle(
     selected: Boolean,
-    onClick: () -> Unit,
+    onSelectedChange: (Boolean) -> Unit,
 ) {
-    DropdownMenuItem(
-        text = { Text(text) },
-        leadingIcon = { RadioButton(selected = selected, onClick = null) },
-        onClick = onClick,
+    TextButton(
+        onClick = { onSelectedChange(!selected) },
+        contentPadding = PaddingValues(horizontal = 6.dp),
         modifier = Modifier.handCursor(),
-    )
+    ) {
+        Text(
+            text = "My requests",
+            style = MaterialTheme.typography.labelMedium,
+            maxLines = 1,
+            softWrap = false,
+            color =
+                if (selected) {
+                    MaterialTheme.colorScheme.primary
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                },
+        )
+    }
 }
