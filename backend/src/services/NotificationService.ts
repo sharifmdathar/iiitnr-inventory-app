@@ -1,7 +1,8 @@
-import { and, desc, eq, inArray, sql } from 'drizzle-orm';
+import { and, desc, eq, sql } from 'drizzle-orm';
 import { db } from '../drizzle/db.js';
-import { notification, user } from '../drizzle/schema.js';
+import { notification, user, userLab } from '../drizzle/schema.js';
 import { RequestStatus, UserRole } from '../utils/enums.js';
+import type { LocationValue } from '../utils/enums.js';
 import { notifyNotificationCreated } from '../utils/events.js';
 import { fetchExactAndShapeRequest } from './RequestService.js';
 import type { ExpiredRequest } from './request-expiry.js';
@@ -31,6 +32,8 @@ export interface ShapedRequestForNotification {
   returnDueAt: string | null;
   userId: string;
   targetFacultyId: string;
+  /** Lab snapshot from the request row; undefined only for legacy callers. */
+  lab?: LocationValue | null;
   user: { name: string | null; email: string; batch: string | null } | null;
   targetFaculty: { name: string | null; email: string } | null;
   items?: { component: { name: string } | null }[];
@@ -89,11 +92,33 @@ function dueDateText(req: ShapedRequestForNotification): string {
   return req.returnDueAt ? req.returnDueAt.slice(0, 10) : 'the due date';
 }
 
-export async function getStaffRecipients(): Promise<{ id: string; email: string }[]> {
-  return db
+/**
+ * Admins are notified about every request. LAs are notified only about the
+ * lab(s) they are assigned to. When no lab is supplied (legacy callers), all
+ * LAs are included so no notification is silently dropped.
+ */
+export async function getStaffRecipients(
+  lab?: LocationValue | null,
+): Promise<{ id: string; email: string }[]> {
+  const admins = await db
     .select({ id: user.id, email: user.email })
     .from(user)
-    .where(inArray(user.role, [UserRole.ADMIN, UserRole.LA]));
+    .where(eq(user.role, UserRole.ADMIN));
+
+  if (!lab) {
+    const las = await db
+      .select({ id: user.id, email: user.email })
+      .from(user)
+      .where(eq(user.role, UserRole.LA));
+    return [...admins, ...las];
+  }
+
+  const lasForLab = await db
+    .select({ id: user.id, email: user.email })
+    .from(user)
+    .innerJoin(userLab, eq(userLab.userId, user.id))
+    .where(and(eq(user.role, UserRole.LA), eq(userLab.lab, lab)));
+  return [...admins, ...lasForLab];
 }
 
 export async function createNotification(input: {
@@ -310,7 +335,7 @@ async function applyNotificationPlan(
     recipients.push({ id: req.targetFacultyId, ...plan.faculty });
   }
   if (plan.staff) {
-    for (const staff of await getStaffRecipients()) {
+    for (const staff of await getStaffRecipients(req.lab)) {
       if (staff.id !== actorUserId) {
         recipients.push({ id: staff.id, ...plan.staff });
       }

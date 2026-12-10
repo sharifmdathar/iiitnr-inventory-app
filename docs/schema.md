@@ -28,10 +28,16 @@ erDiagram
         text createdAt
         text updatedAt
     }
+    user_lab {
+        text user_id FK
+        Location lab "IoT_Lab|Robo_Lab|VLSI_Lab"
+        text created_at
+    }
     Request {
         text id PK
         text userId FK
         text targetFacultyId FK
+        Location lab "IoT_Lab|Robo_Lab|VLSI_Lab"
         text projectTitle
         RequestStatus status "PENDING|APPROVED|REJECTED|ISSUED|PARTIALLY_ISSUED|RETURNED|PARTIALLY_RETURNED|EXPIRED|RENEWED|REQUESTED_RENEW"
         text createdAt
@@ -104,6 +110,7 @@ erDiagram
         text metadata
         text sentAt
     }
+    User ||--o{ user_lab : "assigned_to"
     User ||--o{ Request : "supervises"
     User ||--o{ Request : "submits"
     Component ||--o{ RequestItem : "included_in"

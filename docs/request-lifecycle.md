@@ -61,6 +61,13 @@ stateDiagram-v2
 
 ## Key behaviours
 
+- **Lab scope** — every request belongs to one lab (`request.lab`, a snapshot
+  taken at creation). A request may only contain items from that lab, so a
+  cart spanning two labs is rejected with a 400. Admins can act on any
+  request. An LA can list, read, approve, reject, issue, return and renew only
+  requests in the labs assigned to them; other labs' requests return 404.
+  Faculty and students are not lab-scoped.
+
 - **Stock reservation** — creating a request deducts the requested quantity from
   `availableQuantity` straight away (`totalQuantity` is unchanged). The check
   and the deduction run in one transaction that locks the components
@@ -123,7 +130,7 @@ backend sends the following:
 | 7 days before the return due date | the student | `Reminder: Return due for "<project>" on <date>` |
 | A renewal request has been waiting 2 days | the nominating faculty member | `Action needed: renewal request for "<project>" is still pending` |
 | … and still waiting after 7 days | the nominating faculty member | the same subject, one follow-up only |
-| The request expired | the student, the nominating faculty member, and the lab staff (`ADMIN` + `LA`) | `Your request "<project>" has expired` / `Request expired: "<project>"` / `Inventory write-off: "<project>"` |
+| The request expired | the student, the nominating faculty member, and the admins plus the LAs assigned to the request's lab | `Your request "<project>" has expired` / `Request expired: "<project>"` / `Inventory write-off: "<project>"` |
 | 1, 3, 7, 14 and 30 days overdue | the student | `Overdue: ₹N accrued on "<project>"` |
 
 Every email is recorded in the `RequestEmail` table, which is also what

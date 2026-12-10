@@ -410,6 +410,7 @@ describe('Authentication API', () => {
         'Letters Only La',
         null,
         'LA',
+        'IoT Lab',
       );
       createdUserIds.push(created.id);
 
@@ -428,6 +429,7 @@ describe('Authentication API', () => {
         'Roll Number Student',
         null,
         'LA',
+        'IoT Lab',
       );
       createdUserIds.push(created.id);
 

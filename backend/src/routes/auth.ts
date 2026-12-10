@@ -5,7 +5,8 @@ import { eq } from 'drizzle-orm';
 import { db } from '../drizzle/db.js';
 import { user } from '../drizzle/schema.js';
 import { UserRole, AuditActionType } from '../utils/enums.js';
-import type { UserRoleValue } from '../utils/enums.js';
+import type { LocationValue, UserRoleValue } from '../utils/enums.js';
+import { getAssignedLabs, setUserLabs, toLabValue } from '../services/lab-scope.js';
 import { logAudit } from '../utils/audit.js';
 import { isValidationError, sanitizeString } from '../utils/validation.js';
 import type { ValidationError } from '../utils/validation.js';
@@ -33,6 +34,7 @@ interface LoginBody {
 interface GoogleAuthBody {
   idToken?: string;
   role?: string;
+  lab?: string;
 }
 
 interface UserResponse {
@@ -43,6 +45,7 @@ interface UserResponse {
   role: string;
   batch: string | null;
   branch: string | null;
+  labs?: LocationValue[];
 }
 
 const userPublicColumns = {
@@ -101,6 +104,7 @@ const googleSchema = {
     properties: {
       idToken: { type: 'string', maxLength: 4096 },
       role: { type: 'string', enum: [...SELF_ASSIGNABLE_ROLES] },
+      lab: { type: 'string', maxLength: 100 },
     },
     additionalProperties: false,
   },
@@ -360,7 +364,15 @@ export async function findOrCreateGoogleUser(
   name: string | null,
   imageUrl: string | null,
   requestedRole?: UserRoleValue,
+  requestedLab?: string,
 ): Promise<UserResponse> {
+  const lab = toLabValue(requestedLab);
+  // An LA must choose a lab at signup. This is checked again in the HTTP
+  // handler, but the exported helper is also used directly by tests.
+  if (requestedRole === UserRole.LA && !lab) {
+    throw new Error('lab is required for LA signup');
+  }
+
   const normalizedEmail = email.trim().toLowerCase();
   const existingUser = await db.query.user.findFirst({
     columns: { ...userPublicColumns, googleId: true, passwordHash: true },
@@ -381,6 +393,9 @@ export async function findOrCreateGoogleUser(
     });
 
     if (!created) throw new Error('User creation failed');
+    if (created.role === UserRole.LA && lab) {
+      await setUserLabs(created.id, [lab]);
+    }
     if (needsReview && requestedRole) {
       void notifyRoleReviewRequest(created, requestedRole, role);
     }
@@ -553,7 +568,7 @@ async function handleGetMe(req: FastifyRequest, reply: FastifyReply) {
     return reply.code(401).send({ error: 'invalid token' });
   }
 
-  return reply.send({ user: found });
+  return reply.send({ user: { ...found, labs: await getAssignedLabs(found.id) } });
 }
 
 /**
@@ -602,10 +617,16 @@ async function handleGoogleAuth(
   req: FastifyRequest,
   reply: FastifyReply,
 ) {
-  const { idToken, role } = req.body as GoogleAuthBody;
+  const { idToken, role, lab } = req.body as GoogleAuthBody;
 
   if (!idToken) {
     return reply.code(400).send({ error: 'idToken is required' });
+  }
+
+  // LA signup is impossible without a lab; the account is active immediately
+  // in that lab. Other roles must not send a lab.
+  if (role === UserRole.LA && !toLabValue(lab)) {
+    return reply.code(400).send({ error: 'lab is required for lab assistants' });
   }
 
   const clientIds = getGoogleClientIds();
@@ -638,6 +659,7 @@ async function handleGoogleAuth(
       payload.name ?? null,
       payload.imageUrl ?? null,
       role as UserRoleValue,
+      lab,
     );
 
     const token = app.jwt.sign({ sub: googleUser.id, role: googleUser.role });

@@ -1,8 +1,8 @@
-import { and, desc, eq, inArray } from 'drizzle-orm';
+import { and, desc, eq, inArray, sql } from 'drizzle-orm';
 import { db } from '../drizzle/db.js';
 import { component, request, requestItem, user } from '../drizzle/schema.js';
 import { RequestStatus, UserRole } from '../utils/enums.js';
-import type { RequestStatusValue } from '../utils/enums.js';
+import type { LocationValue, RequestStatusValue } from '../utils/enums.js';
 import { notifyRequestsUpdated } from '../utils/events.js';
 import { consumeOtp } from './otpStore.js';
 import { computeLateFee } from './fine-policy.js';
@@ -143,11 +143,22 @@ export async function validateComponentsExist(componentIds: string[]): Promise<b
   return existingComponents.length === componentIds.length;
 }
 
+/** Distinct labs of a set of components, used to reject mixed-lab carts early. */
+export async function getLabsForComponents(componentIds: string[]): Promise<LocationValue[]> {
+  if (componentIds.length === 0) return [];
+  const rows = await db
+    .select({ location: component.location })
+    .from(component)
+    .where(inArray(component.id, componentIds));
+  return [...new Set(rows.map((row) => row.location))];
+}
+
 export type DbTx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
 export interface LockedComponent {
   id: string;
   name: string;
+  location: LocationValue;
   availableQuantity: number;
   totalQuantity: number;
 }
@@ -170,6 +181,7 @@ export async function lockComponentsOrdered(
     .select({
       id: component.id,
       name: component.name,
+      location: component.location,
       availableQuantity: component.availableQuantity,
       totalQuantity: component.totalQuantity,
     })
@@ -624,6 +636,19 @@ export async function createRequest(
       return { item, comp };
     });
 
+    // A request may only hold items from one lab. Checking this under the same
+    // component locks used for reservations keeps the snapshot trustworthy.
+    const labs = new Set(reservations.map(({ comp }) => comp.location));
+    if (labs.size !== 1) {
+      throw new BadRequestError(
+        'all items in a request must belong to the same lab; submit a separate request for each lab',
+      );
+    }
+    const lab = reservations[0]?.comp.location;
+    if (!lab || !labs.has(lab)) {
+      throw new BadRequestError('items must belong to a lab');
+    }
+
     for (const { item, comp } of reservations) {
       await tx
         .update(component)
@@ -636,6 +661,7 @@ export async function createRequest(
       userId,
       targetFacultyId,
       projectTitle,
+      lab,
       status: RequestStatus.PENDING,
       createdAt: now,
       updatedAt: now,
@@ -704,6 +730,29 @@ export async function mergeItemsIntoRequestTransaction(
       return { item, comp };
     });
 
+    // Merging must keep the single-lab invariant. Legacy requests with no lab
+    // inherit it from their existing items, which are all in the same lab.
+    let requestLab = lockedRequest.lab;
+    if (!requestLab) {
+      const existingComponentIds = existingItems.map((row) => row.componentId);
+      const existingRows =
+        existingComponentIds.length > 0
+          ? await tx
+              .select({ location: component.location })
+              .from(component)
+              .where(inArray(component.id, existingComponentIds))
+          : [];
+      requestLab = existingRows[0]?.location ?? null;
+    }
+    const itemLabs = new Set(reservations.map(({ comp }) => comp.location));
+    if (requestLab && (itemLabs.size !== 1 || !itemLabs.has(requestLab))) {
+      throw new BadRequestError('merged items must belong to the same lab as the request');
+    }
+    if (!requestLab && itemLabs.size !== 1) {
+      throw new BadRequestError('all items in a request must belong to the same lab');
+    }
+    const newLab = requestLab ?? [...itemLabs][0] ?? null;
+
     for (const { item, comp } of reservations) {
       await tx
         .update(component)
@@ -730,7 +779,10 @@ export async function mergeItemsIntoRequestTransaction(
       }
     }
 
-    await tx.update(request).set({ updatedAt: now }).where(eq(request.id, existingRequest.id));
+    await tx
+      .update(request)
+      .set({ lab: newLab, updatedAt: now })
+      .where(eq(request.id, existingRequest.id));
   });
   notifyRequestsUpdated();
 }
@@ -747,11 +799,16 @@ export async function getRequests(options: {
   userId?: string;
   targetFacultyId?: string;
   status?: RequestStatusValue;
+  labs?: readonly LocationValue[];
 }) {
   const conditions = [];
 
   if (options.status) {
     conditions.push(eq(request.status, options.status));
+  }
+
+  if (options.labs) {
+    conditions.push(options.labs.length > 0 ? inArray(request.lab, [...options.labs]) : sql`false`);
   }
 
   if (options.targetFacultyId) {

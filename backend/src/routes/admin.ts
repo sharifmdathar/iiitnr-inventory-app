@@ -5,6 +5,14 @@ import { auditLog, user } from '../drizzle/schema.js';
 import { requireAdmin } from '../middleware/auth.js';
 import type { AuditActionTypeValue, UserRoleValue } from '../utils/enums.js';
 import { userRoleValues, AuditActionType } from '../utils/enums.js';
+import type { LocationValue } from '../utils/enums.js';
+import {
+  ALL_LABS,
+  areValidLabs,
+  getAssignedLabsByUserIds,
+  setUserLabs,
+  toLabValue,
+} from '../services/lab-scope.js';
 import { logAudit } from '../utils/audit.js';
 import { sanitizeString } from '../utils/validation.js';
 
@@ -27,6 +35,7 @@ interface UpdateUserBody {
   role?: string;
   batch?: string;
   branch?: string;
+  labs?: string[];
 }
 
 const updateUserSchema = {
@@ -37,6 +46,7 @@ const updateUserSchema = {
       role: { type: 'string', maxLength: 50 },
       batch: { type: 'string', maxLength: 50 },
       branch: { type: 'string', maxLength: 50 },
+      labs: { type: 'array', items: { type: 'string', maxLength: 100 } },
     },
     additionalProperties: false,
   },
@@ -174,9 +184,11 @@ async function handleGetUsers(
     ]);
 
     const total = countResult[0]?.count ?? 0;
+    const labsByUser = await getAssignedLabsByUserIds(users.map((u) => u.id));
+    const usersWithLabs = users.map((u) => ({ ...u, labs: labsByUser.get(u.id) ?? [] }));
 
     return reply.send({
-      users,
+      users: usersWithLabs,
       pagination: {
         total,
         limit,
@@ -230,6 +242,15 @@ async function handleUpdateUser(
       }
     }
 
+    if (body.labs !== undefined && !areValidLabs(body.labs)) {
+      return reply.code(400).send({
+        error: `invalid labs. Must be an array of ${ALL_LABS.join(', ')}`,
+      });
+    }
+
+    const oldLabs = await getAssignedLabsByUserIds([userId]);
+    const labsBefore = oldLabs.get(userId) ?? [];
+
     const updateData: Record<string, unknown> = {
       updatedAt: new Date().toISOString(),
     };
@@ -249,19 +270,41 @@ async function handleUpdateUser(
       return reply.code(500).send({ error: 'failed to update user' });
     }
 
+    const labsAfter =
+      body.labs !== undefined
+        ? await setUserLabs(
+            userId,
+            body.labs.map((lab) => toLabValue(lab) as LocationValue),
+          )
+        : labsBefore;
+
     await logAudit(
       {
         userId: (req.user as { sub?: string })?.sub,
         action: AuditActionType.UPDATE,
         entityType: 'User',
         entityId: userId,
-        oldValues: existing,
-        newValues: updated,
+        oldValues: { ...existing, labs: labsBefore },
+        newValues: { ...updated, labs: labsAfter },
       },
       req,
     );
 
-    return reply.send({ user: updated });
+    if (JSON.stringify(labsBefore) !== JSON.stringify(labsAfter)) {
+      await logAudit(
+        {
+          userId: (req.user as { sub?: string })?.sub,
+          action: AuditActionType.UPDATE,
+          entityType: 'UserLab',
+          entityId: userId,
+          oldValues: { labs: labsBefore },
+          newValues: { labs: labsAfter },
+        },
+        req,
+      );
+    }
+
+    return reply.send({ user: { ...updated, labs: labsAfter } });
   } catch (err) {
     app.log.error(err);
     return reply.code(500).send({ error: 'failed to update user' });

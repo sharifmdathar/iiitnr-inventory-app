@@ -20,7 +20,7 @@ export async function sendExpiryNotices(requestId: string): Promise<{
   let sent = 0;
   let failed = 0;
 
-  const staffRows = await getStaffRecipients();
+  const staffRows = await getStaffRecipients(shaped.lab);
 
   const student = {
     requestId,

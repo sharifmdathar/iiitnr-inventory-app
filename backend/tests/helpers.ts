@@ -7,8 +7,9 @@ import {
   request,
   requestItem,
   user,
+  userLab,
 } from '../src/drizzle/schema.js';
-import type { RequestStatusValue } from '../src/utils/enums.js';
+import type { LocationValue, RequestStatusValue } from '../src/utils/enums.js';
 import { ComponentCategory, Location, UserRole } from '../src/utils/enums.js';
 
 const now = () => new Date().toISOString();
@@ -19,6 +20,7 @@ export async function createUser(data: {
   name?: string | null;
   role: (typeof UserRole)[keyof typeof UserRole];
   googleId?: string | null;
+  labs?: LocationValue[];
 }) {
   const n = now();
   const [u] = await db
@@ -34,6 +36,13 @@ export async function createUser(data: {
       updatedAt: n,
     })
     .returning();
+
+  // Mirror the migration backfill: a freshly created LA can act in IoT
+  // immediately unless the test supplies an explicit lab set.
+  const labs = data.labs ?? (u && data.role === UserRole.LA ? [Location.IoT_Lab] : []);
+  if (u && labs.length > 0) {
+    await db.insert(userLab).values(labs.map((lab) => ({ userId: u.id, lab, createdAt: n })));
+  }
   return u;
 }
 
@@ -59,7 +68,7 @@ export async function createComponent(data: {
       totalQuantity: data.totalQuantity ?? 0,
       availableQuantity: data.availableQuantity ?? data.totalQuantity ?? 0,
       category: data.category ?? null,
-      location: data.location ?? null,
+      location: data.location ?? Location.IoT_Lab,
       createdAt: n,
       updatedAt: n,
     })
@@ -72,6 +81,7 @@ export async function createRequest(data: {
   targetFacultyId: string;
   projectTitle: string;
   status?: RequestStatusValue;
+  lab?: LocationValue;
   items: {
     componentId: string;
     quantity: number;
@@ -81,10 +91,27 @@ export async function createRequest(data: {
 }) {
   const n = now();
   const requestId = crypto.randomUUID();
+
+  let lab = data.lab ?? null;
+  if (!lab && data.items.length > 0) {
+    const rows = await db
+      .select({ location: component.location })
+      .from(component)
+      .where(
+        inArray(
+          component.id,
+          data.items.map((item) => item.componentId),
+        ),
+      );
+    const distinct = [...new Set(rows.map((row) => row.location))];
+    if (distinct.length === 1) lab = distinct[0] ?? null;
+  }
+
   await db.insert(request).values({
     id: requestId,
     userId: data.userId,
     targetFacultyId: data.targetFacultyId,
+    lab,
     projectTitle: data.projectTitle,
     status: data.status ?? 'PENDING',
     createdAt: n,

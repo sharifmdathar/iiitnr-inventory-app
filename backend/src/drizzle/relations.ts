@@ -1,5 +1,5 @@
 import { relations } from 'drizzle-orm/relations';
-import { user, request, component, requestItem, auditLog, requestEmail } from './schema';
+import { user, request, component, requestItem, auditLog, requestEmail, userLab } from './schema';
 
 export const requestRelations = relations(request, ({ one, many }) => ({
   user_targetFacultyId: one(user, {
@@ -23,6 +23,7 @@ export const userRelations = relations(user, ({ many }) => ({
     relationName: 'request_userId_user_id',
   }),
   auditLogs: many(auditLog),
+  labs: many(userLab),
 }));
 
 export const requestItemRelations = relations(requestItem, ({ one }) => ({
@@ -38,6 +39,13 @@ export const requestItemRelations = relations(requestItem, ({ one }) => ({
 
 export const componentRelations = relations(component, ({ many }) => ({
   requestItems: many(requestItem),
+}));
+
+export const userLabRelations = relations(userLab, ({ one }) => ({
+  user: one(user, {
+    fields: [userLab.userId],
+    references: [user.id],
+  }),
 }));
 
 export const auditLogRelations = relations(auditLog, ({ one }) => ({

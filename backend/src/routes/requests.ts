@@ -1,7 +1,8 @@
 import type { FastifyPluginCallback, FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import { canExportCsv, requireAuth, isAdminOrLA } from '../middleware/auth.js';
 import { RequestStatus, requestStatusValues, UserRole, AuditActionType } from '../utils/enums.js';
-import type { RequestStatusValue, UserRoleValue } from '../utils/enums.js';
+import type { LocationValue, RequestStatusValue, UserRoleValue } from '../utils/enums.js';
+import { canAccessLab, getLabScope, toLabValue } from '../services/lab-scope.js';
 import { logAudit, getUserIdFromRequest } from '../utils/audit.js';
 import { isValidationError, sanitizeString } from '../utils/validation.js';
 import type { ValidationError } from '../utils/validation.js';
@@ -36,6 +37,7 @@ interface RequestQuery {
   userId?: string;
   status?: string;
   mine?: string;
+  lab?: string;
 }
 
 interface NormalizedItem {
@@ -141,6 +143,30 @@ const updateRequestStatusSchema = {
 
 function getCurrentUser(req: FastifyRequest): CurrentUser {
   return req.user as CurrentUser;
+}
+
+/**
+ * LAs only ever see and act on requests in their assigned labs. Other roles
+ * (admins, faculty and students) keep their existing reach. Callers answer 404
+ * when this returns false, so an LA cannot discover another lab's requests.
+ */
+async function requestVisibleToStaff(
+  currentUser: CurrentUser,
+  lab: LocationValue | null | undefined,
+): Promise<boolean> {
+  if (currentUser.role !== UserRole.LA) return true;
+  return canAccessLab({ id: currentUser.sub ?? '', role: currentUser.role }, lab);
+}
+
+/** Shared guard used by every request action that is not a plain list. */
+async function denyOtherLabRequest(
+  currentUser: CurrentUser,
+  lab: LocationValue | null | undefined,
+  reply: FastifyReply,
+): Promise<boolean> {
+  if (await requestVisibleToStaff(currentUser, lab)) return false;
+  reply.code(404).send({ error: 'request not found' });
+  return true;
 }
 
 function validateCreateRequestBody(body: CreateRequestBody): ValidationError | null {
@@ -325,6 +351,15 @@ async function handleCreateRequest(
     return;
   }
 
+  const componentLabs = await RequestService.getLabsForComponents(componentIds);
+  if (componentLabs.length !== 1) {
+    await reply.code(400).send({
+      error:
+        'all items in a request must belong to the same lab; submit a separate request for each lab',
+    });
+    return;
+  }
+
   const requestId = await RequestService.createRequest(
     userId,
     targetFacultyId,
@@ -400,6 +435,16 @@ async function handleMergeItems(req: FastifyRequest, reply: FastifyReply) {
     return;
   }
 
+  if (await denyOtherLabRequest(currentUser, existingRequest.lab, reply)) return;
+
+  const mergedLabs = await RequestService.getLabsForComponents(componentIds);
+  const existingLab =
+    existingRequest.lab ?? existingRequest.requestItems[0]?.component?.location ?? null;
+  if (mergedLabs.length !== 1 || (existingLab && mergedLabs[0] !== existingLab)) {
+    reply.code(400).send({ error: 'merged items must belong to the same lab as the request' });
+    return;
+  }
+
   // The transaction re-checks PENDING under the row lock, so a request that
   // was approved between the fetch and the merge fails cleanly with a 400.
   await RequestService.mergeItemsIntoRequestTransaction(existingRequest, normalizedItems);
@@ -448,6 +493,16 @@ async function handleGetRequests(
   const query = req.query as RequestQuery;
   const requestedUserId = query?.userId?.trim();
   const status = query?.status?.trim();
+  const requestedLab = query?.lab ? toLabValue(query.lab) : null;
+
+  if (query?.lab && !requestedLab) {
+    reply.code(400).send({ error: 'invalid lab' });
+    return;
+  }
+  if (requestedLab && currentUser.role !== UserRole.ADMIN && currentUser.role !== UserRole.LA) {
+    reply.code(403).send({ error: 'forbidden: only staff may filter by lab' });
+    return;
+  }
   // `mine=true` always means "requests I submitted", even for faculty, whose
   // default list is the requests targeting them.
   const mineOnly = query.mine === 'true';
@@ -465,10 +520,20 @@ async function handleGetRequests(
   const isAdmin = isAdminOrLA(currentUser.role);
   const isFaculty = currentUser.role === UserRole.FACULTY;
 
+  const scopedLabs =
+    currentUser.role === UserRole.LA
+      ? requestedLab
+        ? (await getLabScope(currentUserId)).filter((lab) => lab === requestedLab)
+        : await getLabScope(currentUserId)
+      : requestedLab
+        ? [requestedLab]
+        : undefined;
+
   const requests = await RequestService.getRequests({
     userId: mineOnly ? currentUserId : isAdmin ? requestedUserId : currentUserId,
     targetFacultyId: !mineOnly && isFaculty ? currentUserId : undefined,
     status: status as RequestStatusValue,
+    labs: scopedLabs,
   });
 
   reply.send({ requests });
@@ -505,6 +570,8 @@ async function handleGetRequestById(
     reply.code(404).send({ error: 'request not found' });
     return;
   }
+
+  if (await denyOtherLabRequest(currentUser, shaped.lab, reply)) return;
 
   const isAdminOrLAUser = isAdminOrLA(currentUser.role);
 
@@ -927,6 +994,8 @@ async function handleUpdateRequestStatus(
     return;
   }
 
+  if (await denyOtherLabRequest(currentUser, existingRequest.lab, reply)) return;
+
   // Data-driven dispatch: adding a new updatable status means adding one
   // entry here (plus its handler, enum value, ACTIVE_LOAN_STATUSES and
   // buildNotificationPlan). Centralised so the updatable set lives in one place.
@@ -1029,6 +1098,8 @@ async function handleDeleteRequest(
     return;
   }
 
+  if (await denyOtherLabRequest(currentUser, existingRequest.lab, reply)) return;
+
   const authError = canDeleteRequest(currentUser, existingRequest);
   if (authError) {
     reply.code(authError.code).send({ error: authError.message });
@@ -1122,6 +1193,7 @@ async function handleExportRequestsCsv(
     const requests = await RequestService.getRequests({
       userId: isAdmin ? undefined : currentUserId,
       targetFacultyId: isFaculty ? currentUserId : undefined,
+      labs: userRole === UserRole.LA ? await getLabScope(currentUserId) : undefined,
     });
 
     const csv = generateRequestsCsv(requests);
@@ -1154,6 +1226,8 @@ async function handleGenerateOtp(
     reply.code(404).send({ error: 'Request not found' });
     return;
   }
+
+  if (await denyOtherLabRequest(currentUser, existing.lab, reply)) return;
 
   if (
     !isAdminOrLA(currentUser.role) &&

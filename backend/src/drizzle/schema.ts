@@ -10,6 +10,7 @@ import {
   index,
   foreignKey,
   pgEnum,
+  primaryKey,
 } from 'drizzle-orm/pg-core';
 import { sql } from 'drizzle-orm';
 
@@ -86,12 +87,36 @@ export const user = pgTable(
   ],
 );
 
+/**
+ * Labs an LA is allowed to manage. Many-to-many: a lab has many LAs and an LA
+ * may cover more than one lab. Admins are unrestricted and need no rows here.
+ */
+export const userLab = pgTable(
+  'user_lab',
+  {
+    userId: text('user_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade', onUpdate: 'no action' }),
+    lab: location().notNull(),
+    createdAt: timestamp('created_at', { precision: 3, mode: 'string' })
+      .default(sql`CURRENT_TIMESTAMP`)
+      .notNull(),
+  },
+  (table) => [
+    primaryKey({ name: 'user_lab_pkey', columns: [table.userId, table.lab] }),
+    index('user_lab_lab_idx').on(table.lab),
+  ],
+);
+
 export const request = pgTable(
   'Request',
   {
     id: text().primaryKey().notNull(),
     userId: text().notNull(),
     targetFacultyId: text().notNull(),
+    // Snapshot of the single lab every item in the request belongs to. Legacy
+    // rows may be NULL until the backfill migration runs.
+    lab: location(),
     projectTitle: text().notNull(),
     status: requestStatus().default('PENDING').notNull(),
     createdAt: timestamp({ precision: 3, mode: 'string' })
@@ -142,7 +167,7 @@ export const component = pgTable('Component', {
   totalQuantity: integer().default(0).notNull(),
   availableQuantity: integer().default(0).notNull(),
   category: componentCategory(),
-  location: location(),
+  location: location().notNull(),
   createdAt: timestamp({ precision: 3, mode: 'string' })
     .default(sql`CURRENT_TIMESTAMP`)
     .notNull(),

@@ -638,6 +638,7 @@ describe('Component image URL validation', () => {
         name: 'Invalid URL Component',
         imageUrl: 'javascript:alert(1)',
         totalQuantity: 1,
+        location: 'IoT Lab',
       },
     });
 
@@ -654,6 +655,7 @@ describe('Component image URL validation', () => {
         name: 'Relative Image Component',
         imageUrl: '/api/uploads/images/abc-123.png',
         totalQuantity: 1,
+        location: 'IoT Lab',
       },
     });
 

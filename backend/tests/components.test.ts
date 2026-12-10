@@ -413,7 +413,7 @@ describe('Component CRUD API', () => {
 
       test('LA can import CSV', async () => {
         const csv =
-          'Name,Description,Category,Location,Total Quantity,Available Quantity\nCapacitor 100uF,Electrolytic capacitor,Actuators,VLSI Lab,20,20';
+          'Name,Description,Category,Location,Total Quantity,Available Quantity\nCapacitor 100uF,Electrolytic capacitor,Actuators,IoT Lab,20,20';
         const response = await app.inject({
           method: 'POST',
           url: '/components/import/csv',
@@ -785,7 +785,7 @@ describe('Component CRUD API', () => {
             authorization: `Bearer ${adminToken}`,
             'content-type': 'application/json',
           },
-          payload: { csv: 'Name,Total Quantity\nCsvJson Part,3' },
+          payload: { csv: 'Name,Location,Total Quantity\nCsvJson Part,IoT Lab,3' },
         });
 
         assert.equal(response.statusCode, 201);
@@ -1114,6 +1114,7 @@ describe('Component CRUD API', () => {
           name: 'Component with Image',
           imageUrl: 'https://example.com/image.png',
           totalQuantity: 10,
+          location: 'IoT Lab',
         },
       });
 
@@ -1133,6 +1134,7 @@ describe('Component CRUD API', () => {
         },
         payload: {
           name: 'Minimal Component',
+          location: 'IoT Lab',
         },
       });
 
@@ -1144,7 +1146,7 @@ describe('Component CRUD API', () => {
       assert.equal(body.component.availableQuantity, 0);
       assert.equal(body.component.description, null);
       assert.equal(body.component.category, null);
-      assert.equal(body.component.location, null);
+      assert.equal(body.component.location, Location.IoT_Lab);
 
       await deleteComponents([body.component.id]);
     });
@@ -1396,7 +1398,7 @@ describe('Component CRUD API', () => {
         name: 'Test Component',
         description: 'Has description',
         category: ComponentCategory.Microcontrollers,
-        location: Location.VLSI_Lab,
+        location: Location.IoT_Lab,
         totalQuantity: 10,
         availableQuantity: 10,
       });
@@ -1410,7 +1412,6 @@ describe('Component CRUD API', () => {
         payload: {
           description: '',
           category: '',
-          location: '',
         },
       });
 
@@ -1418,7 +1419,7 @@ describe('Component CRUD API', () => {
       const body = response.json();
       assert.equal(body.component.description, null);
       assert.equal(body.component.category, null);
-      assert.equal(body.component.location, null);
+      assert.equal(body.component.location, Location.IoT_Lab);
 
       await deleteAllData();
     });

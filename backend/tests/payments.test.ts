@@ -322,6 +322,7 @@ async function seedRequestItem(requestId: string, componentName: string, quantit
       name: componentName,
       totalQuantity: quantity,
       availableQuantity: quantity,
+      location: 'IoT_Lab',
       createdAt: nowIso,
       updatedAt: nowIso,
     })

@@ -3,7 +3,9 @@ import { eq } from 'drizzle-orm';
 import { db } from '../drizzle/db.js';
 import { component } from '../drizzle/schema.js';
 import { requireAdminOrLA } from '../middleware/auth.js';
+import { requireStaffForLab } from '../services/lab-scope.js';
 import { AuditActionType } from '../utils/enums.js';
+import { DomainError } from '../utils/errors.js';
 import { logAudit, getUserIdFromRequest } from '../utils/audit.js';
 import { existsSync, mkdirSync, unlinkSync } from 'node:fs';
 import { writeFile } from 'node:fs/promises';
@@ -108,6 +110,12 @@ async function handleUploadComponentImage(
       return reply.code(404).send({ error: 'component not found' });
     }
 
+    await requireStaffForLab(
+      { id: getUserIdFromRequest(req) ?? '' },
+      existing.location,
+      'Component',
+    );
+
     const data = await req.file({ limits: { fileSize: MAX_FILE_SIZE } });
     if (!data) {
       return reply.code(400).send({ error: 'no file uploaded' });
@@ -186,6 +194,7 @@ async function handleUploadComponentImage(
 
     return reply.send({ imageUrl: publicUrl, component: updated });
   } catch (err) {
+    if (err instanceof DomainError) throw err;
     app.log.error(err);
     return reply.code(500).send({ error: 'failed to upload image' });
   }
@@ -208,6 +217,12 @@ async function handleDeleteComponentImage(
     if (!existing) {
       return reply.code(404).send({ error: 'component not found' });
     }
+
+    await requireStaffForLab(
+      { id: getUserIdFromRequest(req) ?? '' },
+      existing.location,
+      'Component',
+    );
 
     if (!existing.imageUrl) {
       return reply.code(400).send({ error: 'component has no image' });
@@ -239,6 +254,7 @@ async function handleDeleteComponentImage(
 
     return reply.send({ component: updated });
   } catch (err) {
+    if (err instanceof DomainError) throw err;
     app.log.error(err);
     return reply.code(500).send({ error: 'failed to delete image' });
   }

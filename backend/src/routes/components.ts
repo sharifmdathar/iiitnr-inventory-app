@@ -4,12 +4,14 @@ import { db } from '../drizzle/db.js';
 import { component, requestItem } from '../drizzle/schema.js';
 import type { InferSelectModel } from 'drizzle-orm';
 import { canExportCsv, requireAuth, requireAdminOrLA } from '../middleware/auth.js';
-import { categoryValues, locationValues, toLocationEnum, AuditActionType } from '../utils/enums.js';
+import { categoryValues, locationValues, AuditActionType, UserRole } from '../utils/enums.js';
 import type { CategoryValue, LocationValue, UserRoleValue } from '../utils/enums.js';
+import { getLabScope, isAdmin, requireStaffForLab, toLabValue } from '../services/lab-scope.js';
 import { logAudit, getUserIdFromRequest } from '../utils/audit.js';
 import { isAcceptableImageUrl, sanitizeString } from '../utils/validation.js';
 import type { ValidationError } from '../utils/validation.js';
 import { parseCsv } from '../utils/csv.js';
+import { DomainError } from '../utils/errors.js';
 import { generateComponentsCsv } from '../services/componentsCsv.js';
 
 interface ComponentBody {
@@ -86,7 +88,7 @@ function validateCategory(category: string | undefined): ValidationError | null 
 }
 
 function validateLocation(location: string | undefined): ValidationError | null {
-  if (location && !locationValues.includes(location as LocationValue)) {
+  if (location && toLabValue(location) === null) {
     return {
       code: 400,
       message: `invalid location. Must be one of ${locationValues.join(', ')}`,
@@ -112,11 +114,15 @@ function validateCreateInput(input: NormalizedComponentInput): ValidationError |
     validateQuantity(input.availableQuantity, 'availableQuantity') ||
     validateCategory(input.category) ||
     validateLocation(input.location) ||
-    validateImageUrl(input.imageUrl)
+    validateImageUrl(input.imageUrl) ||
+    (!input.location ? { code: 400, message: 'location is required' } : null)
   );
 }
 
 function validateUpdateInput(input: NormalizedComponentInput): ValidationError | null {
+  if (input.location === '') {
+    return { code: 400, message: 'location is required' };
+  }
   return (
     validateQuantity(input.totalQuantity, 'totalQuantity') ||
     validateQuantity(input.availableQuantity, 'availableQuantity') ||
@@ -169,7 +175,7 @@ async function insertComponent(data: {
   totalQuantity: number;
   availableQuantity: number;
   category?: CategoryValue | null;
-  location?: LocationValue | null;
+  location: LocationValue;
 }): Promise<ComponentRecord | undefined> {
   const now = new Date().toISOString();
   const [created] = await db
@@ -182,7 +188,7 @@ async function insertComponent(data: {
       totalQuantity: data.totalQuantity,
       availableQuantity: data.availableQuantity,
       category: data.category || null,
-      location: data.location || null,
+      location: data.location,
       createdAt: now,
       updatedAt: now,
     })
@@ -288,8 +294,8 @@ function buildUpdateData(
   if (input.category !== undefined) {
     data.category = input.category ? (input.category as CategoryValue) : null;
   }
-  if (input.location !== undefined) {
-    data.location = input.location ? toLocationEnum(input.location) : null;
+  if (input.location !== undefined && input.location !== '') {
+    data.location = toLabValue(input.location);
   }
 
   return { data, nextAvailable, nextTotal };
@@ -309,7 +315,7 @@ interface ValidCsvComponentInput {
   totalQuantity: number;
   availableQuantity: number;
   category?: string;
-  location?: string;
+  location: string;
 }
 
 type CsvCellMap = Partial<
@@ -441,6 +447,10 @@ function parseCsvRows(
       errors.push({ row: rowNumber, message: 'name is required' });
       continue;
     }
+    if (!input.location) {
+      errors.push({ row: rowNumber, message: 'location is required' });
+      continue;
+    }
 
     const totalParsed = parseQuantityCell(cellMap.totalQuantity, 'totalQuantity');
     if (totalParsed.error) {
@@ -488,7 +498,7 @@ async function insertCsvComponents(
         totalQuantity: input.totalQuantity ?? 0,
         availableQuantity: input.availableQuantity ?? input.totalQuantity ?? 0,
         category: input.category ? (input.category as CategoryValue) : null,
-        location: input.location ? toLocationEnum(input.location) : null,
+        location: toLabValue(input.location) as LocationValue,
         createdAt: now,
         updatedAt: now,
       })
@@ -535,6 +545,20 @@ async function handleImportComponentsCsv(
 
   const { validInputs, errors } = parseCsvRows(structure.dataRows, structure.columnFields);
 
+  const actorId = getUserIdFromRequest(req);
+  if (!(await isAdmin(actorId ?? ''))) {
+    const labs = await getLabScope(actorId ?? '');
+    validInputs.forEach((input, index) => {
+      const lab = toLabValue(input.location);
+      if (!lab || !labs.includes(lab)) {
+        errors.push({
+          row: index + 1,
+          message: `location "${input.location}" is not one of your labs`,
+        });
+      }
+    });
+  }
+
   if (errors.length > 0) {
     return reply.code(400).send({ error: 'import failed', details: errors });
   }
@@ -546,6 +570,7 @@ async function handleImportComponentsCsv(
 
     return reply.code(201).send({ imported: created.length, components: created });
   } catch (err) {
+    if (err instanceof DomainError) throw err;
     app.log.error(err);
     return reply.code(500).send({ error: 'failed to import components' });
   }
@@ -578,6 +603,7 @@ async function handleGetComponents(
       })
       .send({ components, lastModified: lastModifiedHeader });
   } catch (err) {
+    if (err instanceof DomainError) throw err;
     app.log.error(err);
     return reply.code(500).send({ error: 'failed to fetch components' });
   }
@@ -595,7 +621,11 @@ async function handleExportCsv(
   }
 
   try {
-    const components = await getAllComponents();
+    let components = await getAllComponents();
+    if (userRole === UserRole.LA) {
+      const labs = await getLabScope(getUserIdFromRequest(req) ?? '');
+      components = components.filter((c) => c.location && labs.includes(c.location));
+    }
     const csv = generateComponentsCsv(components);
 
     return reply
@@ -603,6 +633,7 @@ async function handleExportCsv(
       .header('Content-Disposition', 'attachment; filename="components.csv"')
       .send(csv);
   } catch (err) {
+    if (err instanceof DomainError) throw err;
     app.log.error(err);
     return reply.code(500).send({ error: 'failed to export components' });
   }
@@ -628,6 +659,7 @@ async function handleGetComponentById(
 
     return reply.send({ component: found });
   } catch (err) {
+    if (err instanceof DomainError) throw err;
     app.log.error(err);
     return reply.code(500).send({ error: 'failed to fetch component' });
   }
@@ -649,8 +681,14 @@ async function handleCreateComponent(
   if (!componentName) {
     return reply.code(400).send({ error: 'name is required' });
   }
+  const lab = toLabValue(input.location);
+  if (!lab) {
+    return reply.code(400).send({ error: 'location is required' });
+  }
 
   try {
+    await requireStaffForLab({ id: getUserIdFromRequest(req) ?? '' }, lab, 'Component');
+
     const created = await insertComponent({
       name: componentName,
       description: input.description,
@@ -658,7 +696,7 @@ async function handleCreateComponent(
       totalQuantity: input.totalQuantity ?? 0,
       availableQuantity: input.availableQuantity ?? input.totalQuantity ?? 0,
       category: input.category ? (input.category as CategoryValue) : null,
-      location: input.location ? toLocationEnum(input.location) : null,
+      location: lab,
     });
 
     if (!created) {
@@ -678,6 +716,7 @@ async function handleCreateComponent(
 
     return reply.code(201).send({ component: created });
   } catch (err) {
+    if (err instanceof DomainError) throw err;
     app.log.error(err);
     return reply.code(500).send({ error: 'failed to create component' });
   }
@@ -702,6 +741,25 @@ async function handleUpdateComponent(
   }
 
   try {
+    const actorId = getUserIdFromRequest(req) ?? '';
+    const currentComponent = await findComponentById(id);
+    if (!currentComponent) {
+      return reply.code(404).send({ error: 'component not found' });
+    }
+
+    await requireStaffForLab({ id: actorId }, currentComponent.location, 'Component');
+
+    const requestedLab = toLabValue(input.location);
+    if (
+      input.location !== undefined &&
+      requestedLab !== currentComponent.location &&
+      !(await isAdmin(actorId))
+    ) {
+      return reply
+        .code(403)
+        .send({ error: 'forbidden: lab assistants cannot change a component lab' });
+    }
+
     const result = await updateComponentInTransaction(id, input);
 
     if (!result.ok) {
@@ -727,6 +785,7 @@ async function handleUpdateComponent(
 
     return reply.send({ component: updated });
   } catch (err) {
+    if (err instanceof DomainError) throw err;
     app.log.error(err);
     return reply.code(500).send({ error: 'failed to update component' });
   }
@@ -749,6 +808,12 @@ async function handleDeleteComponent(
     if (!existing) {
       return reply.code(404).send({ error: 'component not found' });
     }
+
+    await requireStaffForLab(
+      { id: getUserIdFromRequest(req) ?? '' },
+      existing.location,
+      'Component',
+    );
 
     const usageCount = await getComponentUsageCount(id);
 
@@ -773,6 +838,7 @@ async function handleDeleteComponent(
 
     return reply.code(204).send();
   } catch (err) {
+    if (err instanceof DomainError) throw err;
     app.log.error(err);
     return reply.code(500).send({ error: 'failed to delete component' });
   }

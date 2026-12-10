@@ -159,6 +159,7 @@ graph TD
 <!-- BEGIN GENERATED: schema-relations -->
 ```mermaid
 erDiagram
+    User ||--o{ user_lab : "assigned_to"
     User ||--o{ Request : "supervises"
     User ||--o{ Request : "submits"
     Component ||--o{ RequestItem : "included_in"

@@ -10,6 +10,7 @@ import {
   requestEmail,
   requestItem,
   user,
+  userLab,
 } from '../src/drizzle/schema.js';
 
 const TABLE_NAME = Symbol.for('drizzle:Name');
@@ -26,9 +27,19 @@ const RELATION_LABELS: Record<string, string> = {
   'Notification.requestId': 'notifies about',
   'RequestEmail.requestId': 'emailed for',
   'RequestEmail.recipientId': 'emailed',
+  'user_lab.user_id': 'assigned_to',
 };
 
-const TABLES = [user, request, requestItem, component, auditLog, notification, requestEmail];
+const TABLES = [
+  user,
+  userLab,
+  request,
+  requestItem,
+  component,
+  auditLog,
+  notification,
+  requestEmail,
+];
 
 type Column = ReturnType<typeof getTableConfig>['columns'][number];
 

@@ -8,6 +8,7 @@ import {
   userRelations,
   auditLogRelations,
   requestEmailRelations,
+  userLabRelations,
 } from './relations';
 
 const isTest = process.env.NODE_ENV === 'test';
@@ -36,5 +37,6 @@ export const db = drizzle(pool, {
     componentRelations,
     auditLogRelations,
     requestEmailRelations,
+    userLabRelations,
   },
 });
