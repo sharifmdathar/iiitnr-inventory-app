@@ -22,7 +22,6 @@ import com.iiitnr.inventoryapp.data.models.User
 import com.iiitnr.inventoryapp.data.models.UserRole
 import com.iiitnr.inventoryapp.data.storage.TokenManager
 import com.iiitnr.inventoryapp.ui.components.components.cartLabConflict
-import com.iiitnr.inventoryapp.ui.components.components.catalogLocationFilterOptions
 import com.iiitnr.inventoryapp.ui.components.components.filterComponents
 import com.iiitnr.inventoryapp.ui.components.components.manageableLocationLabels
 import com.iiitnr.inventoryapp.ui.components.components.validateComponentLocation
@@ -57,9 +56,8 @@ class ComponentsViewModel(
         private set
     var cartQuantities by mutableStateOf<Map<String, Int>>(emptyMap())
 
-    /** Lab chips for browsing the global catalog; LAs also get a "My Labs" chip. */
-    val visibleLocationLabels: List<String>
-        get() = catalogLocationFilterOptions(currentUser)
+    val visibleLocationLabels: List<ComponentLocation>
+        get() = ComponentLocation.entries
 
     /** Location labels the signed-in user may create or edit components in. */
     val editableLocationLabels: List<String>
@@ -70,8 +68,12 @@ class ComponentsViewModel(
         get() = currentUser?.role == UserRole.ADMIN || editingComponent == null
 
     var searchQuery by mutableStateOf("")
-    var categoryFilter by mutableStateOf<String?>(null)
-    var locationFilter by mutableStateOf<String?>(null)
+    var categoryFilter by mutableStateOf<Set<String>>(emptySet())
+    var locationFilter by mutableStateOf<Set<ComponentLocation>>(emptySet())
+    var myLabsOnly by mutableStateOf(false)
+
+    val canFilterMyLabs: Boolean
+        get() = currentUser?.role == UserRole.LA && editableLocationLabels.isNotEmpty()
 
     var showCartDialog by mutableStateOf(false)
     var cartError by mutableStateOf<String?>(null)
@@ -126,7 +128,15 @@ class ComponentsViewModel(
     private var isRestoringDraft = false
 
     val filteredComponents: List<Component>
-        get() = filterComponents(components, searchQuery, categoryFilter, locationFilter, editableLocationLabels)
+        get() =
+            filterComponents(
+                components,
+                searchQuery,
+                categoryFilter,
+                locationFilter,
+                myLabsOnly && canFilterMyLabs,
+                editableLocationLabels,
+            )
 
     init {
         loadInitialData()

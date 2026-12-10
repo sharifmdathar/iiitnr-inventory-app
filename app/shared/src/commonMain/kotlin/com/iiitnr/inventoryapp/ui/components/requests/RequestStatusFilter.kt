@@ -87,7 +87,7 @@ fun RequestStatusFilterRow(
                     } else {
                         MaterialTheme.colorScheme.primary
                     },
-                style = MaterialTheme.typography.labelMedium,
+                style = MaterialTheme.typography.labelLarge,
                 maxLines = 1,
                 softWrap = false,
             )
@@ -132,7 +132,7 @@ private fun StatusGroupDropdown(
         ) {
             Text(
                 text = group.title,
-                style = MaterialTheme.typography.labelMedium,
+                style = MaterialTheme.typography.labelLarge,
                 maxLines = 1,
                 softWrap = false,
                 color =

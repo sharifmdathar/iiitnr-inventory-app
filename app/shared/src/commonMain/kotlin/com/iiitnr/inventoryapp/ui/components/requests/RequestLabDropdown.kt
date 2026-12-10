@@ -8,15 +8,18 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.iiitnr.inventoryapp.data.models.ComponentLocation
 import com.iiitnr.inventoryapp.ui.components.common.handCursor
@@ -37,7 +40,7 @@ internal fun LabFilterDropdown(
         ) {
             Text(
                 text = "Labs",
-                style = MaterialTheme.typography.labelMedium,
+                style = MaterialTheme.typography.labelLarge,
                 maxLines = 1,
                 softWrap = false,
                 color =
@@ -68,7 +71,8 @@ internal fun LabFilterDropdown(
 }
 
 @Composable
-internal fun MyRequestsToggle(
+internal fun FilterCheckToggle(
+    text: String,
     selected: Boolean,
     onSelectedChange: (Boolean) -> Unit,
 ) {
@@ -78,8 +82,8 @@ internal fun MyRequestsToggle(
         modifier = Modifier.handCursor(),
     ) {
         Text(
-            text = "My requests",
-            style = MaterialTheme.typography.labelMedium,
+            text = text,
+            style = MaterialTheme.typography.labelLarge,
             maxLines = 1,
             softWrap = false,
             color =
@@ -89,5 +93,9 @@ internal fun MyRequestsToggle(
                     MaterialTheme.colorScheme.onSurfaceVariant
                 },
         )
+        Spacer(Modifier.width(4.dp))
+        CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides Dp.Unspecified) {
+            Checkbox(checked = selected, onCheckedChange = null)
+        }
     }
 }

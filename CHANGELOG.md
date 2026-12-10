@@ -30,7 +30,7 @@ preserved; grouping the file the same way just makes it easier to read.
 - improved: Payment decision notices now read as one plain sentence that spells out the reason
 - improved: A request can only hold items from one lab, so items from several labs need separate requests
 - improved: Lab assistants now manage only their own lab's components, requests and fines; admins still see and act on every lab
-- new: Lab assistants get a "My Labs" filter on components and a "My requests" filter on requests, and keep student powers on their own requests in any lab
+- new: Lab assistants get a "My labs" checkbox and multi-select Category and Labs dropdowns on components, a "My requests" checkbox on requests, and keep student powers on their own requests in any lab
 - improved: When someone requests the lab assistant role, the review email now names the lab they asked for
 - improved: When the server can't be reached, the app now says so instead of showing a vague "unknown error"
 - improved: The Requests status filter is now a set of dropdowns (Requests, Issued, Completed) with checkboxes, so you can view several statuses at once (for example Pending and Approved), and a multi-select Labs dropdown sits on the same row

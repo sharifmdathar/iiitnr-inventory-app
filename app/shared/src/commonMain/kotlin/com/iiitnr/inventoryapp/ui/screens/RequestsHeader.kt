@@ -15,8 +15,8 @@ import com.iiitnr.inventoryapp.data.models.ComponentLocation
 import com.iiitnr.inventoryapp.data.models.RequestStatus
 import com.iiitnr.inventoryapp.ui.components.common.SearchBar
 import com.iiitnr.inventoryapp.ui.components.common.WideContentWidth
+import com.iiitnr.inventoryapp.ui.components.requests.FilterCheckToggle
 import com.iiitnr.inventoryapp.ui.components.requests.LabFilterDropdown
-import com.iiitnr.inventoryapp.ui.components.requests.MyRequestsToggle
 import com.iiitnr.inventoryapp.ui.components.requests.RequestStatusFilterRow
 
 /** Search + status filters, centred and capped above a divider. */
@@ -68,7 +68,7 @@ internal fun RequestsHeader(
                     )
                 }
                 if (onShowMineChange != null) {
-                    MyRequestsToggle(selected = showMine, onSelectedChange = onShowMineChange)
+                    FilterCheckToggle(text = "My requests", selected = showMine, onSelectedChange = onShowMineChange)
                 }
             }
         }

@@ -6,11 +6,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
@@ -19,7 +16,6 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -31,20 +27,19 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.iiitnr.inventoryapp.data.models.Component
-import com.iiitnr.inventoryapp.data.models.ComponentCategory
+import com.iiitnr.inventoryapp.data.models.ComponentLocation
 import com.iiitnr.inventoryapp.data.models.ComponentRequest
 import com.iiitnr.inventoryapp.data.models.Request
 import com.iiitnr.inventoryapp.data.models.User
 import com.iiitnr.inventoryapp.data.models.UserRole
 import com.iiitnr.inventoryapp.ui.components.common.ResponsiveContent
-import com.iiitnr.inventoryapp.ui.components.common.ScreenWidthClass
 import com.iiitnr.inventoryapp.ui.components.common.SearchBar
 import com.iiitnr.inventoryapp.ui.components.common.WideContentWidth
-import com.iiitnr.inventoryapp.ui.components.common.handCursor
 import com.iiitnr.inventoryapp.ui.components.components.AddComponentFAB
 import com.iiitnr.inventoryapp.ui.components.components.CartDialog
 import com.iiitnr.inventoryapp.ui.components.components.CartFAB
 import com.iiitnr.inventoryapp.ui.components.components.ComponentDialog
+import com.iiitnr.inventoryapp.ui.components.components.ComponentFilterBar
 import com.iiitnr.inventoryapp.ui.components.components.ComponentsContent
 import com.iiitnr.inventoryapp.ui.components.components.ComponentsTopBar
 import com.iiitnr.inventoryapp.ui.components.components.MergeRequestChoiceDialog
@@ -167,6 +162,8 @@ fun ComponentsScreen(
             locationFilter = viewModel.locationFilter,
             onLocationFilterChange = { viewModel.locationFilter = it },
             locationOptions = viewModel.visibleLocationLabels,
+            myLabsOnly = viewModel.myLabsOnly,
+            onMyLabsOnlyChange = if (viewModel.canFilterMyLabs) { value -> viewModel.myLabsOnly = value } else null,
             isLoading = viewModel.isLoading,
             errorMessage = viewModel.errorMessage,
             components = viewModel.components,
@@ -328,11 +325,13 @@ private fun ComponentsScreenBody(
     paddingValues: PaddingValues,
     searchQuery: String,
     onSearchQueryChange: (String) -> Unit,
-    categoryFilter: String?,
-    onCategoryFilterChange: (String?) -> Unit,
-    locationFilter: String?,
-    onLocationFilterChange: (String?) -> Unit,
-    locationOptions: List<String>,
+    categoryFilter: Set<String>,
+    onCategoryFilterChange: (Set<String>) -> Unit,
+    locationFilter: Set<ComponentLocation>,
+    onLocationFilterChange: (Set<ComponentLocation>) -> Unit,
+    locationOptions: List<ComponentLocation>,
+    myLabsOnly: Boolean,
+    onMyLabsOnlyChange: ((Boolean) -> Unit)?,
     isLoading: Boolean,
     errorMessage: String?,
     components: List<Component>,
@@ -356,7 +355,8 @@ private fun ComponentsScreenBody(
                 locationFilter = locationFilter,
                 onLocationFilterChange = onLocationFilterChange,
                 locationOptions = locationOptions,
-                widthClass = widthClass,
+                myLabsOnly = myLabsOnly,
+                onMyLabsOnlyChange = onMyLabsOnlyChange,
             )
 
             ComponentsContent(
@@ -387,12 +387,13 @@ private fun ComponentsScreenBody(
 private fun ComponentsHeader(
     searchQuery: String,
     onSearchQueryChange: (String) -> Unit,
-    categoryFilter: String?,
-    onCategoryFilterChange: (String?) -> Unit,
-    locationFilter: String?,
-    onLocationFilterChange: (String?) -> Unit,
-    locationOptions: List<String>,
-    widthClass: ScreenWidthClass,
+    categoryFilter: Set<String>,
+    onCategoryFilterChange: (Set<String>) -> Unit,
+    locationFilter: Set<ComponentLocation>,
+    onLocationFilterChange: (Set<ComponentLocation>) -> Unit,
+    locationOptions: List<ComponentLocation>,
+    myLabsOnly: Boolean,
+    onMyLabsOnlyChange: ((Boolean) -> Unit)?,
 ) {
     Column(
         modifier = Modifier.fillMaxWidth(),
@@ -413,118 +414,18 @@ private fun ComponentsHeader(
                 modifier = Modifier.fillMaxWidth(),
             )
 
-            if (widthClass == ScreenWidthClass.Expanded) {
-                UnifiedComponentFilterRow(
-                    categoryFilter = categoryFilter,
-                    onCategoryFilterChange = onCategoryFilterChange,
-                    locationFilter = locationFilter,
-                    onLocationFilterChange = onLocationFilterChange,
-                    locationOptions = locationOptions,
-                )
-            } else {
-                ComponentFilterRow(
-                    options = listOf("All") + ComponentCategory.labels,
-                    selected = categoryFilter,
-                    onSelectedChange = onCategoryFilterChange,
-                )
-
-                ComponentFilterRow(
-                    options = listOf("All") + locationOptions,
-                    selected = locationFilter,
-                    onSelectedChange = onLocationFilterChange,
-                )
-            }
+            ComponentFilterBar(
+                categoryFilter = categoryFilter,
+                onCategoryFilterChange = onCategoryFilterChange,
+                labFilter = locationFilter,
+                onLabFilterChange = onLocationFilterChange,
+                labOptions = locationOptions,
+                myLabsOnly = myLabsOnly,
+                onMyLabsOnlyChange = onMyLabsOnlyChange,
+            )
         }
 
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-    }
-}
-
-/**
- * Single centred filter row on wide screens: category chips, a divider, then
- * lab chips. Scrolls horizontally as a whole when the window is too narrow.
- */
-@Composable
-private fun UnifiedComponentFilterRow(
-    categoryFilter: String?,
-    onCategoryFilterChange: (String?) -> Unit,
-    locationFilter: String?,
-    onLocationFilterChange: (String?) -> Unit,
-    locationOptions: List<String>,
-) {
-    LazyRow(
-        modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
-        contentPadding = PaddingValues(0.dp),
-        horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        items(listOf("All") + ComponentCategory.labels) { option ->
-            ComponentFilterChip(
-                option = option,
-                selected =
-                    (categoryFilter == null && option == "All") ||
-                        categoryFilter.equals(option, ignoreCase = true),
-                onClick = { onCategoryFilterChange(if (option == "All") null else option) },
-            )
-        }
-
-        item {
-            VerticalDivider(
-                modifier = Modifier.padding(horizontal = 8.dp).height(24.dp),
-                color = MaterialTheme.colorScheme.outlineVariant,
-            )
-        }
-
-        items(listOf("All") + locationOptions) { option ->
-            ComponentFilterChip(
-                option = option,
-                selected =
-                    (locationFilter == null && option == "All") ||
-                        locationFilter.equals(option, ignoreCase = true),
-                onClick = { onLocationFilterChange(if (option == "All") null else option) },
-            )
-        }
-    }
-}
-
-@Composable
-private fun ComponentFilterRow(
-    options: List<String>,
-    selected: String?,
-    onSelectedChange: (String?) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    LazyRow(
-        modifier = modifier.fillMaxWidth().padding(vertical = 2.dp),
-        contentPadding = PaddingValues(0.dp),
-        horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
-    ) {
-        items(options) { option ->
-            ComponentFilterChip(
-                option = option,
-                selected = (selected == null && option == "All") || selected.equals(option, ignoreCase = true),
-                onClick = { onSelectedChange(if (option == "All") null else option) },
-            )
-        }
-    }
-}
-
-@Composable
-private fun ComponentFilterChip(
-    option: String,
-    selected: Boolean,
-    onClick: () -> Unit,
-) {
-    TextButton(onClick = onClick, modifier = Modifier.handCursor()) {
-        Text(
-            text = option,
-            color =
-                if (selected) {
-                    MaterialTheme.colorScheme.primary
-                } else {
-                    MaterialTheme.colorScheme.onSurfaceVariant
-                },
-        )
     }
 }
 

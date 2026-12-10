@@ -56,8 +56,8 @@ class ComponentLabRulesTest {
             filterComponents(
                 components = listOf(iot, robo),
                 searchQuery = "",
-                categoryFilter = null,
-                locationFilter = "IoT Lab",
+                categoryFilter = emptySet(),
+                locationFilter = setOf(ComponentLocation.IOT_LAB),
             )
         assertEquals(listOf("Uno"), filtered.map { it.name })
     }
@@ -74,8 +74,8 @@ class ComponentLabRulesTest {
             filterComponents(
                 components = components,
                 searchQuery = "",
-                categoryFilter = null,
-                locationFilter = null,
+                categoryFilter = emptySet(),
+                locationFilter = emptySet(),
             )
 
         assertEquals(
@@ -85,7 +85,7 @@ class ComponentLabRulesTest {
     }
 
     @Test
-    fun myLabsFilterKeepsOnlyComponentsInTheUsersLabs() {
+    fun selectedLabsKeepComponentsFromAnyOfThem() {
         val components =
             listOf(
                 component("Uno", "IoT_Lab"),
@@ -96,23 +96,69 @@ class ComponentLabRulesTest {
             filterComponents(
                 components = components,
                 searchQuery = "",
-                categoryFilter = null,
-                locationFilter = MY_LABS_FILTER,
-                myLabs = listOf("IoT Lab", "VLSI Lab"),
+                categoryFilter = emptySet(),
+                locationFilter = setOf(ComponentLocation.IOT_LAB, ComponentLocation.ROBO_LAB),
             )
 
-        assertEquals(listOf("Uno", "FPGA"), filtered.map { it.name })
+        assertEquals(listOf("Uno", "Motor"), filtered.map { it.name })
     }
 
     @Test
-    fun myLabsChipIsOnlyOfferedToLasWithLabs() {
-        val withChip = listOf(MY_LABS_FILTER) + ComponentLocation.labels
+    fun myLabsOnlyKeepsComponentsInTheUsersLabsAndNarrowsSelectedLabs() {
+        val components =
+            listOf(
+                component("Uno", "IoT_Lab"),
+                component("Motor", "Robo_Lab"),
+                component("FPGA", "VLSI_Lab"),
+            )
+        val myLabs = listOf("IoT Lab", "VLSI Lab")
 
-        assertEquals(withChip, catalogLocationFilterOptions(user(UserRole.LA, listOf("IoT_Lab"))))
-        assertEquals(ComponentLocation.labels, catalogLocationFilterOptions(user(UserRole.LA)))
-        assertEquals(ComponentLocation.labels, catalogLocationFilterOptions(user(UserRole.ADMIN)))
-        assertEquals(ComponentLocation.labels, catalogLocationFilterOptions(user(UserRole.STUDENT)))
-        assertEquals(ComponentLocation.labels, catalogLocationFilterOptions(null))
+        assertEquals(
+            listOf("Uno", "FPGA"),
+            filterComponents(
+                components,
+                "",
+                emptySet(),
+                emptySet(),
+                myLabsOnly = true,
+                myLabs = myLabs,
+            ).map { it.name },
+        )
+        assertEquals(
+            listOf("FPGA"),
+            filterComponents(
+                components,
+                "",
+                emptySet(),
+                setOf(ComponentLocation.VLSI_LAB, ComponentLocation.ROBO_LAB),
+                myLabsOnly = true,
+                myLabs = myLabs,
+            ).map { it.name },
+        )
+    }
+
+    @Test
+    fun selectedCategoriesKeepComponentsFromAnyOfThem() {
+        val components =
+            listOf(
+                component("Dht", "IoT_Lab", category = "Sensors"),
+                component("Servo", "Robo_Lab", category = "Actuators"),
+                component("Uno", "IoT_Lab", category = "Microcontrollers"),
+            )
+
+        assertEquals(
+            listOf("Dht", "Servo"),
+            filterComponents(components, "", setOf("Sensors", "Actuators"), emptySet()).map { it.name },
+        )
+        assertEquals(
+            listOf("Dht"),
+            filterComponents(
+                components,
+                "",
+                setOf("Sensors", "Actuators"),
+                setOf(ComponentLocation.IOT_LAB),
+            ).map { it.name },
+        )
     }
 
     @Test
@@ -123,8 +169,8 @@ class ComponentLabRulesTest {
             filterComponents(
                 components = listOf(iot, robo),
                 searchQuery = "robo lab",
-                categoryFilter = null,
-                locationFilter = null,
+                categoryFilter = emptySet(),
+                locationFilter = emptySet(),
             )
         assertEquals(listOf("Motor"), filtered.map { it.name })
     }

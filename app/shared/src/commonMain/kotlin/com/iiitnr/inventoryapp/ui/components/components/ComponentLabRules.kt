@@ -7,20 +7,6 @@ import com.iiitnr.inventoryapp.data.models.UserRole
 
 fun allCatalogLocationLabels(): List<String> = ComponentLocation.labels
 
-/** Catalog filter value that means "every lab this user manages". */
-const val MY_LABS_FILTER = "My Labs"
-
-/**
- * Lab chips for the catalog filter row. LAs with at least one assigned lab get a
- * leading "My Labs" chip; everyone else sees only the individual labs.
- */
-fun catalogLocationFilterOptions(user: User?): List<String> =
-    if (user?.role == UserRole.LA && manageableLocationLabels(user).isNotEmpty()) {
-        listOf(MY_LABS_FILTER) + allCatalogLocationLabels()
-    } else {
-        allCatalogLocationLabels()
-    }
-
 /** Lab labels a user may create or edit components in (empty for non-staff). */
 fun manageableLocationLabels(user: User?): List<String> =
     when (user?.role) {
@@ -73,12 +59,13 @@ fun isValidLocationSelection(
     return !canChange || options.any { ComponentLocation.fromRaw(it) == parsed }
 }
 
-/** Filters components by search query, category, and normalized lab location. */
+/** Filters components by search query, selected categories, selected labs, and optionally only the user's own labs. */
 fun filterComponents(
     components: List<Component>,
     searchQuery: String,
-    categoryFilter: String?,
-    locationFilter: String?,
+    categoryFilter: Set<String>,
+    locationFilter: Set<ComponentLocation>,
+    myLabsOnly: Boolean = false,
     myLabs: List<String> = emptyList(),
 ): List<Component> {
     val query = searchQuery.trim().lowercase()
@@ -91,14 +78,11 @@ fun filterComponents(
                 component.location?.lowercase()?.contains(query) == true ||
                 component.location?.let { ComponentLocation.labelOf(it).lowercase().contains(query) } == true
 
-        val matchesCategory = categoryFilter?.let { component.category == it } ?: true
-        val matchesLocation =
-            when (locationFilter) {
-                null -> true
-                MY_LABS_FILTER -> myLabs.any { ComponentLocation.matches(component.location, it) }
-                else -> ComponentLocation.matches(component.location, locationFilter)
-            }
+        val matchesCategory = categoryFilter.isEmpty() || component.category in categoryFilter
+        val matchesSelectedLabs =
+            locationFilter.isEmpty() || ComponentLocation.fromRaw(component.location) in locationFilter
+        val matchesMyLabs = !myLabsOnly || myLabs.any { ComponentLocation.matches(component.location, it) }
 
-        matchesQuery && matchesCategory && matchesLocation
+        matchesQuery && matchesCategory && matchesSelectedLabs && matchesMyLabs
     }
 }
