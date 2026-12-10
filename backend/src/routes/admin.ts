@@ -202,6 +202,52 @@ async function handleGetUsers(
   }
 }
 
+function validateUpdateUserBody(body: UpdateUserBody): string | null {
+  if (body.role !== undefined && !userRoleValues.includes(body.role as UserRoleValue)) {
+    return 'invalid role';
+  }
+  if (body.labs !== undefined && !areValidLabs(body.labs)) {
+    return `invalid labs. Must be an array of ${ALL_LABS.join(', ')}`;
+  }
+  return null;
+}
+
+function buildUserUpdateData(body: UpdateUserBody): Record<string, unknown> {
+  const updateData: Record<string, unknown> = { updatedAt: new Date().toISOString() };
+  if (body.name !== undefined) updateData.name = sanitizeString(body.name) || null;
+  if (body.role !== undefined) updateData.role = body.role as UserRoleValue;
+  if (body.batch !== undefined) updateData.batch = sanitizeString(body.batch) || null;
+  if (body.branch !== undefined) updateData.branch = sanitizeString(body.branch) || null;
+  return updateData;
+}
+
+// The user row and its lab assignments change together or not at all.
+async function applyUserUpdate(
+  userId: string,
+  updateData: Record<string, unknown>,
+  labsInput: string[] | undefined,
+  labsBefore: LocationValue[],
+) {
+  return db.transaction(async (tx) => {
+    const [row] = await tx
+      .update(user)
+      .set(updateData)
+      .where(eq(user.id, userId))
+      .returning(userPublicColumns);
+    if (!row) return null;
+
+    const labsAfter =
+      labsInput !== undefined
+        ? await setUserLabs(
+            userId,
+            labsInput.map((lab) => toLabValue(lab) as LocationValue),
+            tx,
+          )
+        : labsBefore;
+    return { updated: row, labsAfter };
+  });
+}
+
 async function handleUpdateUser(
   app: { log: { error: (err: unknown) => void } },
   req: FastifyRequest,
@@ -236,49 +282,15 @@ async function handleUpdateUser(
       return reply.code(404).send({ error: 'user not found' });
     }
 
-    if (body.role !== undefined) {
-      if (!userRoleValues.includes(body.role as UserRoleValue)) {
-        return reply.code(400).send({ error: 'invalid role' });
-      }
-    }
-
-    if (body.labs !== undefined && !areValidLabs(body.labs)) {
-      return reply.code(400).send({
-        error: `invalid labs. Must be an array of ${ALL_LABS.join(', ')}`,
-      });
+    const validationError = validateUpdateUserBody(body);
+    if (validationError) {
+      return reply.code(400).send({ error: validationError });
     }
 
     const oldLabs = await getAssignedLabsByUserIds([userId]);
     const labsBefore = oldLabs.get(userId) ?? [];
 
-    const updateData: Record<string, unknown> = {
-      updatedAt: new Date().toISOString(),
-    };
-
-    if (body.name !== undefined) updateData.name = sanitizeString(body.name) || null;
-    if (body.role !== undefined) updateData.role = body.role as UserRoleValue;
-    if (body.batch !== undefined) updateData.batch = sanitizeString(body.batch) || null;
-    if (body.branch !== undefined) updateData.branch = sanitizeString(body.branch) || null;
-
-    // The user row and its lab assignments change together or not at all.
-    const result = await db.transaction(async (tx) => {
-      const [row] = await tx
-        .update(user)
-        .set(updateData)
-        .where(eq(user.id, userId))
-        .returning(userPublicColumns);
-      if (!row) return null;
-
-      const labs =
-        body.labs !== undefined
-          ? await setUserLabs(
-              userId,
-              body.labs.map((lab) => toLabValue(lab) as LocationValue),
-              tx,
-            )
-          : labsBefore;
-      return { updated: row, labsAfter: labs };
-    });
+    const result = await applyUserUpdate(userId, buildUserUpdateData(body), body.labs, labsBefore);
 
     if (!result) {
       return reply.code(500).send({ error: 'failed to update user' });

@@ -484,6 +484,31 @@ async function handleGetFaculty(
   reply.send({ faculty });
 }
 
+function validateLabFilter(
+  rawLab: string | undefined,
+  requestedLab: LocationValue | null,
+  role: UserRoleValue | undefined,
+): ValidationError | null {
+  if (rawLab && !requestedLab) return { code: 400, message: 'invalid lab' };
+  if (requestedLab && role !== UserRole.ADMIN && role !== UserRole.LA) {
+    return { code: 403, message: 'forbidden: only staff may filter by lab' };
+  }
+  return null;
+}
+
+// `mine=true` is the LA's own submissions in any lab, so it skips the lab scope.
+async function resolveScopedLabs(
+  currentUser: CurrentUser,
+  requestedLab: LocationValue | null,
+  mineOnly: boolean,
+): Promise<LocationValue[] | undefined> {
+  if (currentUser.role === UserRole.LA && !mineOnly) {
+    const labs = await getLabScope(currentUser.sub ?? '');
+    return requestedLab ? labs.filter((lab) => lab === requestedLab) : labs;
+  }
+  return requestedLab ? [requestedLab] : undefined;
+}
+
 async function handleGetRequests(
   app: { log: { error: (err: unknown) => void } },
   req: FastifyRequest,
@@ -501,12 +526,9 @@ async function handleGetRequests(
   const status = query?.status?.trim();
   const requestedLab = query?.lab ? toLabValue(query.lab) : null;
 
-  if (query?.lab && !requestedLab) {
-    reply.code(400).send({ error: 'invalid lab' });
-    return;
-  }
-  if (requestedLab && currentUser.role !== UserRole.ADMIN && currentUser.role !== UserRole.LA) {
-    reply.code(403).send({ error: 'forbidden: only staff may filter by lab' });
+  const labError = validateLabFilter(query?.lab, requestedLab, currentUser.role);
+  if (labError) {
+    reply.code(labError.code).send({ error: labError.message });
     return;
   }
   // `mine=true` always means "requests I submitted", even for faculty, whose
@@ -526,15 +548,7 @@ async function handleGetRequests(
   const isAdmin = isAdminOrLA(currentUser.role);
   const isFaculty = currentUser.role === UserRole.FACULTY;
 
-  // `mine=true` is the LA's own submissions in any lab, so it skips the lab scope.
-  const scopedLabs =
-    currentUser.role === UserRole.LA && !mineOnly
-      ? requestedLab
-        ? (await getLabScope(currentUserId)).filter((lab) => lab === requestedLab)
-        : await getLabScope(currentUserId)
-      : requestedLab
-        ? [requestedLab]
-        : undefined;
+  const scopedLabs = await resolveScopedLabs(currentUser, requestedLab, mineOnly);
 
   const requests = await RequestService.getRequests({
     userId: mineOnly ? currentUserId : isAdmin ? requestedUserId : currentUserId,
