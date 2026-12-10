@@ -238,6 +238,7 @@ class FinesViewModelTest {
         override suspend fun getRequests(
             token: String,
             status: String?,
+            mine: Boolean,
         ): RequestsResponse = error("unused")
     }
 

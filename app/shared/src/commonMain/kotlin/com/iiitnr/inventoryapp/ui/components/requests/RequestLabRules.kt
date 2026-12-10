@@ -23,6 +23,17 @@ fun visibleRequestLabsForUser(user: User?): List<ComponentLocation> {
     return if (labs.size > 1) labs else emptyList()
 }
 
+fun isMyLabsChipSelected(
+    showMine: Boolean,
+    labFilter: ComponentLocation?,
+): Boolean = !showMine && labFilter == null
+
+fun isLabChipSelected(
+    showMine: Boolean,
+    labFilter: ComponentLocation?,
+    lab: ComponentLocation,
+): Boolean = !showMine && labFilter == lab
+
 /** Filters requests by status, lab, and free-text query across titles, users, and items. */
 fun filterRequests(
     requests: List<Request>,

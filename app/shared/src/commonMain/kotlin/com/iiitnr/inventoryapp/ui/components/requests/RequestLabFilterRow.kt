@@ -21,29 +21,74 @@ internal fun RequestLabFilterRow(
     labFilter: ComponentLocation?,
     onLabFilterChange: (ComponentLocation?) -> Unit,
     labOptions: List<ComponentLocation>,
+    showMine: Boolean = false,
+    onShowMineChange: ((Boolean) -> Unit)? = null,
 ) {
+    val canFilterMine = onShowMineChange != null
     val options: List<ComponentLocation?> = listOf(null) + labOptions
     LazyRow(
         modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
         contentPadding = PaddingValues(0.dp),
         horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
     ) {
-        items(options) { option ->
-            val isSelected = labFilter == option
-            TextButton(
-                onClick = { onLabFilterChange(option) },
-                modifier = Modifier.handCursor(),
-            ) {
-                Text(
+        if (canFilterMine) {
+            item {
+                MineFilterButton(
+                    text = "My labs",
+                    isSelected = isMyLabsChipSelected(showMine, labFilter),
+                    onClick = {
+                        onShowMineChange?.invoke(false)
+                        onLabFilterChange(null)
+                    },
+                )
+            }
+            item {
+                MineFilterButton(
+                    text = "Mine",
+                    isSelected = showMine,
+                    onClick = {
+                        onShowMineChange?.invoke(true)
+                        onLabFilterChange(null)
+                    },
+                )
+            }
+            items(labOptions) { lab ->
+                MineFilterButton(
+                    text = lab.label,
+                    isSelected = isLabChipSelected(showMine, labFilter, lab),
+                    onClick = {
+                        onShowMineChange?.invoke(false)
+                        onLabFilterChange(lab)
+                    },
+                )
+            }
+        } else {
+            items(options) { option ->
+                MineFilterButton(
                     text = option?.label ?: "All labs",
-                    color =
-                        if (isSelected) {
-                            MaterialTheme.colorScheme.primary
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        },
+                    isSelected = labFilter == option,
+                    onClick = { onLabFilterChange(option) },
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun MineFilterButton(
+    text: String,
+    isSelected: Boolean,
+    onClick: () -> Unit,
+) {
+    TextButton(onClick = onClick, modifier = Modifier.handCursor()) {
+        Text(
+            text = text,
+            color =
+                if (isSelected) {
+                    MaterialTheme.colorScheme.primary
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                },
+        )
     }
 }

@@ -85,6 +85,37 @@ class ComponentLabRulesTest {
     }
 
     @Test
+    fun myLabsFilterKeepsOnlyComponentsInTheUsersLabs() {
+        val components =
+            listOf(
+                component("Uno", "IoT_Lab"),
+                component("Motor", "Robo_Lab"),
+                component("FPGA", "VLSI_Lab"),
+            )
+        val filtered =
+            filterComponents(
+                components = components,
+                searchQuery = "",
+                categoryFilter = null,
+                locationFilter = MY_LABS_FILTER,
+                myLabs = listOf("IoT Lab", "VLSI Lab"),
+            )
+
+        assertEquals(listOf("Uno", "FPGA"), filtered.map { it.name })
+    }
+
+    @Test
+    fun myLabsChipIsOnlyOfferedToLasWithLabs() {
+        val withChip = listOf(MY_LABS_FILTER) + ComponentLocation.labels
+
+        assertEquals(withChip, catalogLocationFilterOptions(user(UserRole.LA, listOf("IoT_Lab"))))
+        assertEquals(ComponentLocation.labels, catalogLocationFilterOptions(user(UserRole.LA)))
+        assertEquals(ComponentLocation.labels, catalogLocationFilterOptions(user(UserRole.ADMIN)))
+        assertEquals(ComponentLocation.labels, catalogLocationFilterOptions(user(UserRole.STUDENT)))
+        assertEquals(ComponentLocation.labels, catalogLocationFilterOptions(null))
+    }
+
+    @Test
     fun searchQueryMatchesHumanLocationLabel() {
         val iot = component("Uno", "IoT_Lab")
         val robo = component("Motor", "Robo_Lab")

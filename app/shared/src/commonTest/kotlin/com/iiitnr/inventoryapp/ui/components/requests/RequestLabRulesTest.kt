@@ -47,6 +47,21 @@ class RequestLabRulesTest {
     }
 
     @Test
+    fun myLabsChipIsSelectedOnlyWithoutMineOrLabFilter() {
+        assertEquals(true, isMyLabsChipSelected(showMine = false, labFilter = null))
+        assertEquals(false, isMyLabsChipSelected(showMine = true, labFilter = null))
+        assertEquals(false, isMyLabsChipSelected(showMine = false, labFilter = ComponentLocation.IOT_LAB))
+    }
+
+    @Test
+    fun labChipIsDeselectedWhileMineIsActive() {
+        val iot = ComponentLocation.IOT_LAB
+        assertEquals(true, isLabChipSelected(showMine = false, labFilter = iot, lab = iot))
+        assertEquals(false, isLabChipSelected(showMine = true, labFilter = iot, lab = iot))
+        assertEquals(false, isLabChipSelected(showMine = false, labFilter = iot, lab = ComponentLocation.ROBO_LAB))
+    }
+
+    @Test
     fun filterRequestsMatchesLabNormalized() {
         val requests =
             listOf(

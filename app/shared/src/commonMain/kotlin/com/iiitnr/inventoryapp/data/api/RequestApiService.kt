@@ -66,12 +66,16 @@ open class RequestApiService(
     open suspend fun getRequests(
         token: String,
         status: String? = null,
+        mine: Boolean = false,
     ): RequestsResponse {
         val response =
             client.get("$baseUrl/requests") {
                 bearer(token)
                 if (status != null) {
                     parameter("status", status)
+                }
+                if (mine) {
+                    parameter("mine", "true")
                 }
             }
         if (response.status == HttpStatusCode.NoContent) {

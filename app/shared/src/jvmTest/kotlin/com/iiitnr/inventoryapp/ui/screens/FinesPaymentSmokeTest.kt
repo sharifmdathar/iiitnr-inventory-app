@@ -167,6 +167,7 @@ class FinesPaymentSmokeTest {
         override suspend fun getRequests(
             token: String,
             status: String?,
+            mine: Boolean,
         ): RequestsResponse = RequestsResponse(emptyList())
     }
 

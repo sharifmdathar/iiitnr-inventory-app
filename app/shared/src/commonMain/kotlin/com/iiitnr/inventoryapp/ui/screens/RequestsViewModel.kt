@@ -55,6 +55,18 @@ class RequestsViewModel(
     var statusFilter by mutableStateOf<RequestStatus?>(null)
     var labFilter by mutableStateOf<ComponentLocation?>(null)
 
+    var showMineOnly by mutableStateOf(false)
+        private set
+
+    val canFilterMine: Boolean
+        get() = currentUser?.role == UserRole.LA
+
+    fun updateShowMineOnly(value: Boolean) {
+        if (showMineOnly == value) return
+        showMineOnly = value
+        loadRequests()
+    }
+
     val visibleLabs: List<ComponentLocation>
         get() = visibleRequestLabsForUser(currentUser)
 
@@ -128,7 +140,7 @@ class RequestsViewModel(
         try {
             val token = tokenManager.token.first()
             if (token != null) {
-                val response = requestApiService.getRequests(token)
+                val response = requestApiService.getRequests(token, mine = showMineOnly)
                 requests = response.requests
                 errorMessage = null
             } else {

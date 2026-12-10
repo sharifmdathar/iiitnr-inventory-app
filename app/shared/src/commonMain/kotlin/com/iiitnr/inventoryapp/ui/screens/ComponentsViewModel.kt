@@ -21,8 +21,8 @@ import com.iiitnr.inventoryapp.data.models.RequestItemPayload
 import com.iiitnr.inventoryapp.data.models.User
 import com.iiitnr.inventoryapp.data.models.UserRole
 import com.iiitnr.inventoryapp.data.storage.TokenManager
-import com.iiitnr.inventoryapp.ui.components.components.allCatalogLocationLabels
 import com.iiitnr.inventoryapp.ui.components.components.cartLabConflict
+import com.iiitnr.inventoryapp.ui.components.components.catalogLocationFilterOptions
 import com.iiitnr.inventoryapp.ui.components.components.filterComponents
 import com.iiitnr.inventoryapp.ui.components.components.manageableLocationLabels
 import com.iiitnr.inventoryapp.ui.components.components.validateComponentLocation
@@ -57,9 +57,9 @@ class ComponentsViewModel(
         private set
     var cartQuantities by mutableStateOf<Map<String, Int>>(emptyMap())
 
-    /** Location labels available for browsing the global component catalog. */
+    /** Lab chips for browsing the global catalog; LAs also get a "My Labs" chip. */
     val visibleLocationLabels: List<String>
-        get() = allCatalogLocationLabels()
+        get() = catalogLocationFilterOptions(currentUser)
 
     /** Location labels the signed-in user may create or edit components in. */
     val editableLocationLabels: List<String>
@@ -126,7 +126,7 @@ class ComponentsViewModel(
     private var isRestoringDraft = false
 
     val filteredComponents: List<Component>
-        get() = filterComponents(components, searchQuery, categoryFilter, locationFilter)
+        get() = filterComponents(components, searchQuery, categoryFilter, locationFilter, editableLocationLabels)
 
     init {
         loadInitialData()

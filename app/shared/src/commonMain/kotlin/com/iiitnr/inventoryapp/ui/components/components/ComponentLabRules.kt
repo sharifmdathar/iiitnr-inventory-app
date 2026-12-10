@@ -7,6 +7,20 @@ import com.iiitnr.inventoryapp.data.models.UserRole
 
 fun allCatalogLocationLabels(): List<String> = ComponentLocation.labels
 
+/** Catalog filter value that means "every lab this user manages". */
+const val MY_LABS_FILTER = "My Labs"
+
+/**
+ * Lab chips for the catalog filter row. LAs with at least one assigned lab get a
+ * leading "My Labs" chip; everyone else sees only the individual labs.
+ */
+fun catalogLocationFilterOptions(user: User?): List<String> =
+    if (user?.role == UserRole.LA && manageableLocationLabels(user).isNotEmpty()) {
+        listOf(MY_LABS_FILTER) + allCatalogLocationLabels()
+    } else {
+        allCatalogLocationLabels()
+    }
+
 /** Lab labels a user may create or edit components in (empty for non-staff). */
 fun manageableLocationLabels(user: User?): List<String> =
     when (user?.role) {
@@ -65,6 +79,7 @@ fun filterComponents(
     searchQuery: String,
     categoryFilter: String?,
     locationFilter: String?,
+    myLabs: List<String> = emptyList(),
 ): List<Component> {
     val query = searchQuery.trim().lowercase()
     return components.filter { component ->
@@ -78,7 +93,11 @@ fun filterComponents(
 
         val matchesCategory = categoryFilter?.let { component.category == it } ?: true
         val matchesLocation =
-            locationFilter?.let { ComponentLocation.matches(component.location, it) } ?: true
+            when (locationFilter) {
+                null -> true
+                MY_LABS_FILTER -> myLabs.any { ComponentLocation.matches(component.location, it) }
+                else -> ComponentLocation.matches(component.location, locationFilter)
+            }
 
         matchesQuery && matchesCategory && matchesLocation
     }

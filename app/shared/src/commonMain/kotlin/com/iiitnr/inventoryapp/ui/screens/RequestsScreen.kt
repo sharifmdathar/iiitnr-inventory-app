@@ -314,6 +314,8 @@ fun RequestsScreen(
                 labFilter = viewModel.labFilter,
                 onLabFilterChange = { viewModel.labFilter = it },
                 labOptions = viewModel.visibleLabs,
+                showMine = viewModel.showMineOnly,
+                onShowMineChange = if (viewModel.canFilterMine) viewModel::updateShowMineOnly else null,
                 isLoading = isLoading,
                 errorMessage = errorMessage,
                 requests = requests,
@@ -540,6 +542,8 @@ private fun RequestsScreenBody(
     labFilter: ComponentLocation? = null,
     onLabFilterChange: (ComponentLocation?) -> Unit = {},
     labOptions: List<ComponentLocation> = emptyList(),
+    showMine: Boolean = false,
+    onShowMineChange: ((Boolean) -> Unit)? = null,
 ) {
     Column(modifier = Modifier.padding(paddingValues).fillMaxSize()) {
         RequestsHeader(
@@ -550,6 +554,8 @@ private fun RequestsScreenBody(
             labFilter = labFilter,
             onLabFilterChange = onLabFilterChange,
             labOptions = labOptions,
+            showMine = showMine,
+            onShowMineChange = onShowMineChange,
         )
 
         if (widthClass == ScreenWidthClass.Expanded) {
@@ -612,6 +618,8 @@ private fun RequestsHeader(
     labFilter: ComponentLocation? = null,
     onLabFilterChange: (ComponentLocation?) -> Unit = {},
     labOptions: List<ComponentLocation> = emptyList(),
+    showMine: Boolean = false,
+    onShowMineChange: ((Boolean) -> Unit)? = null,
 ) {
     Column(
         modifier = Modifier.fillMaxWidth(),
@@ -637,11 +645,13 @@ private fun RequestsHeader(
                 onStatusFilterChange = onStatusFilterChange,
             )
 
-            if (labOptions.isNotEmpty()) {
+            if (labOptions.isNotEmpty() || onShowMineChange != null) {
                 RequestLabFilterRow(
                     labFilter = labFilter,
                     onLabFilterChange = onLabFilterChange,
                     labOptions = labOptions,
+                    showMine = showMine,
+                    onShowMineChange = onShowMineChange,
                 )
             }
         }
@@ -838,6 +848,8 @@ private fun RequestsScreenScaffold(
     labFilter: ComponentLocation? = null,
     onLabFilterChange: (ComponentLocation?) -> Unit = {},
     labOptions: List<ComponentLocation> = emptyList(),
+    showMine: Boolean = false,
+    onShowMineChange: ((Boolean) -> Unit)? = null,
 ) {
     Scaffold(
         topBar = {
@@ -862,6 +874,8 @@ private fun RequestsScreenScaffold(
             labFilter = labFilter,
             onLabFilterChange = onLabFilterChange,
             labOptions = labOptions,
+            showMine = showMine,
+            onShowMineChange = onShowMineChange,
             isLoading = isLoading,
             errorMessage = errorMessage,
             requests = requests,
