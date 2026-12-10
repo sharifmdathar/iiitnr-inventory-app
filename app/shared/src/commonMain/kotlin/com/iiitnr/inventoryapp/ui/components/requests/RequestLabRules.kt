@@ -38,12 +38,12 @@ fun isLabChipSelected(
 fun filterRequests(
     requests: List<Request>,
     searchQuery: String,
-    statusFilter: RequestStatus?,
+    statusFilter: Set<RequestStatus>,
     labFilter: ComponentLocation?,
 ): List<Request> {
     val query = searchQuery.trim()
     return requests.filter { request ->
-        val matchesStatus = statusFilter?.let { it == request.status } ?: true
+        val matchesStatus = matchesStatusFilter(statusFilter, request.status)
         val matchesLab = labFilter?.let { lab -> ComponentLocation.fromRaw(request.lab) == lab } ?: true
         val textMatches =
             listOfNotNull(

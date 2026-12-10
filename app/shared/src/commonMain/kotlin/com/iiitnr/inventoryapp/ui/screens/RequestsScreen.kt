@@ -1,5 +1,6 @@
 package com.iiitnr.inventoryapp.ui.screens
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -16,7 +17,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentHeight
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -514,8 +514,8 @@ private fun RequestsScreenBody(
     paddingValues: PaddingValues,
     searchQuery: String,
     onSearchQueryChange: (String) -> Unit,
-    statusFilter: RequestStatus?,
-    onStatusFilterChange: (RequestStatus?) -> Unit,
+    statusFilter: Set<RequestStatus>,
+    onStatusFilterChange: (Set<RequestStatus>) -> Unit,
     isLoading: Boolean,
     errorMessage: String?,
     requests: List<Request>,
@@ -586,7 +586,7 @@ private fun ColumnScope.RequestsListPane(
     filteredRequests: List<Request>,
     isLoading: Boolean,
     errorMessage: String?,
-    statusFilter: RequestStatus?,
+    statusFilter: Set<RequestStatus>,
     searchQuery: String,
     isFaculty: Boolean,
     onRetry: () -> Unit,
@@ -663,7 +663,7 @@ private fun RequestsMasterDetail(
     filteredRequests: List<Request>,
     isLoading: Boolean,
     errorMessage: String?,
-    statusFilter: RequestStatus?,
+    statusFilter: Set<RequestStatus>,
     searchQuery: String,
     isFaculty: Boolean,
     onRetry: () -> Unit,
@@ -778,8 +778,8 @@ private fun RequestsScreenScaffold(
     onNavigateBack: () -> Unit,
     searchQuery: String,
     onSearchQueryChange: (String) -> Unit,
-    statusFilter: RequestStatus?,
-    onStatusFilterChange: (RequestStatus?) -> Unit,
+    statusFilter: Set<RequestStatus>,
+    onStatusFilterChange: (Set<RequestStatus>) -> Unit,
     isLoading: Boolean,
     errorMessage: String?,
     requests: List<Request>,

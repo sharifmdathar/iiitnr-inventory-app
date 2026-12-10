@@ -11,14 +11,15 @@ import com.iiitnr.inventoryapp.ui.components.common.ErrorContent
 import com.iiitnr.inventoryapp.ui.components.common.LoadingIndicator
 
 private fun filteredEmptyMessage(
-    statusFilter: RequestStatus?,
+    statusFilter: Set<RequestStatus>,
     searchQuery: String,
 ): String? {
     if (searchQuery.isNotBlank()) {
         return "No requests match your search"
     }
 
-    return when (statusFilter) {
+    return when (statusFilter.singleOrNull()) {
+        null -> if (statusFilter.isEmpty()) null else "No requests match the selected statuses"
         RequestStatus.PENDING -> "No pending requests"
         RequestStatus.APPROVED -> "No approved requests"
         RequestStatus.REJECTED -> "No rejected requests"
@@ -29,7 +30,6 @@ private fun filteredEmptyMessage(
         RequestStatus.RENEWED -> "No renewed requests"
         RequestStatus.RETURNED -> "No returned requests"
         RequestStatus.EXPIRED -> "No expired requests"
-        null -> null
     }
 }
 
@@ -40,7 +40,7 @@ fun RequestsContent(
     errorMessage: String?,
     requests: List<Request>,
     allRequests: List<Request> = requests,
-    statusFilter: RequestStatus? = null,
+    statusFilter: Set<RequestStatus> = emptySet(),
     searchQuery: String = "",
     onRetry: () -> Unit,
     onDeleteRequest: ((String) -> Unit)? = null,

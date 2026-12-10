@@ -53,7 +53,7 @@ class RequestsViewModel(
     var currentUser by mutableStateOf<User?>(null)
         private set
     var searchQuery by mutableStateOf("")
-    var statusFilter by mutableStateOf<RequestStatus?>(null)
+    var statusFilter by mutableStateOf<Set<RequestStatus>>(emptySet())
     var labFilter by mutableStateOf<ComponentLocation?>(null)
 
     var showMineOnly by mutableStateOf(false)
