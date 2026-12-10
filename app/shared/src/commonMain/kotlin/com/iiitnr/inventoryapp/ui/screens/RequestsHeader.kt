@@ -15,8 +15,9 @@ import com.iiitnr.inventoryapp.data.models.ComponentLocation
 import com.iiitnr.inventoryapp.data.models.RequestStatus
 import com.iiitnr.inventoryapp.ui.components.common.SearchBar
 import com.iiitnr.inventoryapp.ui.components.common.WideContentWidth
-import com.iiitnr.inventoryapp.ui.components.requests.RequestLabFilterRow
+import com.iiitnr.inventoryapp.ui.components.requests.LabFilterDropdown
 import com.iiitnr.inventoryapp.ui.components.requests.RequestStatusFilterRow
+import com.iiitnr.inventoryapp.ui.components.requests.isLabFilterActive
 
 /** Search + status filters, centred and capped above a divider. */
 @Composable
@@ -50,19 +51,25 @@ internal fun RequestsHeader(
                 modifier = Modifier.fillMaxWidth(),
             )
 
+            val hasLabFilter = labOptions.isNotEmpty() || onShowMineChange != null
             RequestStatusFilterRow(
                 statusFilter = statusFilter,
                 onStatusFilterChange = onStatusFilterChange,
-            )
-
-            if (labOptions.isNotEmpty() || onShowMineChange != null) {
-                RequestLabFilterRow(
-                    labFilter = labFilter,
-                    onLabFilterChange = onLabFilterChange,
-                    labOptions = labOptions,
-                    showMine = showMine,
-                    onShowMineChange = onShowMineChange,
-                )
+                extraFilterActive = hasLabFilter && isLabFilterActive(showMine, labFilter),
+                onClearExtraFilters = {
+                    onShowMineChange?.invoke(false)
+                    onLabFilterChange(null)
+                },
+            ) {
+                if (hasLabFilter) {
+                    LabFilterDropdown(
+                        labFilter = labFilter,
+                        onLabFilterChange = onLabFilterChange,
+                        labOptions = labOptions,
+                        showMine = showMine,
+                        onShowMineChange = onShowMineChange,
+                    )
+                }
             }
         }
 

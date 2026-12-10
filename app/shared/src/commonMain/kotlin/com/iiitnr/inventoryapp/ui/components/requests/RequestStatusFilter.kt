@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -52,6 +53,9 @@ private val FirstFilterButtonPadding = PaddingValues(start = 0.dp, end = 6.dp)
 fun RequestStatusFilterRow(
     statusFilter: Set<RequestStatus>,
     onStatusFilterChange: (Set<RequestStatus>) -> Unit,
+    extraFilterActive: Boolean = false,
+    onClearExtraFilters: () -> Unit = {},
+    trailingFilters: @Composable RowScope.() -> Unit = {},
 ) {
     Row(
         modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(vertical = 2.dp),
@@ -66,15 +70,19 @@ fun RequestStatusFilterRow(
                 contentPadding = if (index == 0) FirstFilterButtonPadding else FilterButtonPadding,
             )
         }
+        trailingFilters()
         TextButton(
-            onClick = { onStatusFilterChange(emptySet()) },
+            onClick = {
+                onStatusFilterChange(emptySet())
+                onClearExtraFilters()
+            },
             contentPadding = FilterButtonPadding,
             modifier = Modifier.handCursor(),
         ) {
             Text(
                 text = "Clear",
                 color =
-                    if (statusFilter.isEmpty()) {
+                    if (statusFilter.isEmpty() && !extraFilterActive) {
                         MaterialTheme.colorScheme.onSurfaceVariant
                     } else {
                         MaterialTheme.colorScheme.primary

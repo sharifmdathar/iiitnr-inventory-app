@@ -34,6 +34,21 @@ fun isLabChipSelected(
     lab: ComponentLocation,
 ): Boolean = !showMine && labFilter == lab
 
+fun isLabFilterActive(
+    showMine: Boolean,
+    labFilter: ComponentLocation?,
+): Boolean = showMine || labFilter != null
+
+fun labFilterButtonTitle(
+    showMine: Boolean,
+    labFilter: ComponentLocation?,
+): String =
+    when {
+        showMine -> "Mine"
+        labFilter != null -> labFilter.label
+        else -> "Labs"
+    }
+
 /** Filters requests by status, lab, and free-text query across titles, users, and items. */
 fun filterRequests(
     requests: List<Request>,

@@ -62,6 +62,16 @@ class RequestLabRulesTest {
     }
 
     @Test
+    fun labDropdownTitleAndActiveStateFollowTheSelection() {
+        assertEquals("Labs", labFilterButtonTitle(showMine = false, labFilter = null))
+        assertEquals("Mine", labFilterButtonTitle(showMine = true, labFilter = null))
+        assertEquals("IoT Lab", labFilterButtonTitle(showMine = false, labFilter = ComponentLocation.IOT_LAB))
+        assertEquals(false, isLabFilterActive(showMine = false, labFilter = null))
+        assertEquals(true, isLabFilterActive(showMine = true, labFilter = null))
+        assertEquals(true, isLabFilterActive(showMine = false, labFilter = ComponentLocation.ROBO_LAB))
+    }
+
+    @Test
     fun filterRequestsMatchesLabNormalized() {
         val requests =
             listOf(

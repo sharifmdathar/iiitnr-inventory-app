@@ -33,7 +33,7 @@ preserved; grouping the file the same way just makes it easier to read.
 - new: Lab assistants get a "My Labs" filter on components and a "Mine" filter on requests, and keep student powers on their own requests in any lab
 - improved: When someone requests the lab assistant role, the review email now names the lab they asked for
 - improved: When the server can't be reached, the app now says so instead of showing a vague "unknown error"
-- improved: The Requests status filter is now a set of dropdowns (Requests, Issued, Completed) with checkboxes, so you can view several statuses at once (for example Pending and Approved)
+- improved: The Requests status filter is now a set of dropdowns (Requests, Issued, Completed) with checkboxes, so you can view several statuses at once (for example Pending and Approved), and the lab filter now sits in a Labs dropdown on the same row
 - ui: Ended request badges now show what is still outstanding at a glance: Expired, Fine Due or Settled
 - fix: Your Fines screen now shows only your own fines, including ones on requests from another lab, and no longer lists other students' fines for admins and lab assistants
 
