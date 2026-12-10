@@ -72,11 +72,32 @@ class RequestLabRulesTest {
 
         assertEquals(
             listOf("r1"),
-            filterRequests(requests, "", null, ComponentLocation.IOT_LAB).map { it.id },
+            filterRequests(requests, "", emptySet(), ComponentLocation.IOT_LAB).map { it.id },
         )
         assertEquals(
             listOf("r1", "r2", "r3"),
-            filterRequests(requests, "", null, null).map { it.id },
+            filterRequests(requests, "", emptySet(), null).map { it.id },
+        )
+    }
+
+    @Test
+    fun filterRequestsCombinesSeveralStatusesWithTheLabFilter() {
+        val requests =
+            listOf(
+                request("r1", "IoT_Lab", RequestStatus.PENDING),
+                request("r2", "IoT_Lab", RequestStatus.APPROVED),
+                request("r3", "IoT_Lab", RequestStatus.RETURNED),
+                request("r4", "Robo_Lab", RequestStatus.PENDING),
+            )
+        val pendingOrApproved = setOf(RequestStatus.PENDING, RequestStatus.APPROVED)
+
+        assertEquals(
+            listOf("r1", "r2", "r4"),
+            filterRequests(requests, "", pendingOrApproved, null).map { it.id },
+        )
+        assertEquals(
+            listOf("r1", "r2"),
+            filterRequests(requests, "", pendingOrApproved, ComponentLocation.IOT_LAB).map { it.id },
         )
     }
 }
