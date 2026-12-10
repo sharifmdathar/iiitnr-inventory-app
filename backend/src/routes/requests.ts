@@ -1005,7 +1005,10 @@ async function handleUpdateRequestStatus(
   // Every other transition stays limited to the LA's assigned labs.
   const isOwnRenewalRequest =
     existingRequest.userId === currentUserId && newStatus === RequestStatus.REQUESTED_RENEW;
-  if (!isOwnRenewalRequest && (await denyOtherLabRequest(currentUser, existingRequest.lab, reply))) {
+  if (
+    !isOwnRenewalRequest &&
+    (await denyOtherLabRequest(currentUser, existingRequest.lab, reply))
+  ) {
     return;
   }
 

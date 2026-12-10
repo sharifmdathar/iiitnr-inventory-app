@@ -371,7 +371,11 @@ describe('lab scope — requests', () => {
     assert.equal(otp.statusCode, 200);
 
     // Default list stays scoped to the LA's labs; mine=true shows their own submissions.
-    const scoped = await app.inject({ method: 'GET', url: '/requests', headers: bearer(laIotToken) });
+    const scoped = await app.inject({
+      method: 'GET',
+      url: '/requests',
+      headers: bearer(laIotToken),
+    });
     const scopedIds = (scoped.json().requests as { id: string }[]).map((r) => r.id);
     assert.equal(scopedIds.includes(id), false);
 
