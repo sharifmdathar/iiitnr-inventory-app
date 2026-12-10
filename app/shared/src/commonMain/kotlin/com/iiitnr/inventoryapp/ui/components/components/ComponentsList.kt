@@ -42,6 +42,8 @@ fun ComponentsList(
     onUpdateCartQuantity: (Component, Int) -> Unit,
     modifier: Modifier = Modifier,
     widthClass: ScreenWidthClass = ScreenWidthClass.Compact,
+    canManageComponent: (Component) -> Boolean = { !isReadOnly },
+    cartComponents: List<Component> = emptyList(),
 ) {
     Box(
         modifier = modifier.fillMaxSize(),
@@ -56,6 +58,8 @@ fun ComponentsList(
                 onDelete = onDelete,
                 onAddToCart = onAddToCart,
                 onUpdateCartQuantity = onUpdateCartQuantity,
+                canManageComponent = canManageComponent,
+                cartComponents = cartComponents,
             )
         } else {
             ComponentsGrid(
@@ -66,6 +70,8 @@ fun ComponentsList(
                 onDelete = onDelete,
                 onAddToCart = onAddToCart,
                 onUpdateCartQuantity = onUpdateCartQuantity,
+                canManageComponent = canManageComponent,
+                cartComponents = cartComponents,
             )
         }
     }
@@ -80,6 +86,8 @@ private fun ComponentsColumn(
     onDelete: (Component) -> Unit,
     onAddToCart: (Component) -> Unit,
     onUpdateCartQuantity: (Component, Int) -> Unit,
+    canManageComponent: (Component) -> Boolean = { !isReadOnly },
+    cartComponents: List<Component> = emptyList(),
 ) {
     val state = rememberLazyListState()
     Box(modifier = Modifier.fillMaxSize()) {
@@ -99,6 +107,8 @@ private fun ComponentsColumn(
                     onDelete = { onDelete(component) },
                     onAddToCart = { onAddToCart(component) },
                     onUpdateCartQuantity = { delta -> onUpdateCartQuantity(component, delta) },
+                    canManage = canManageComponent(component),
+                    cartComponents = cartComponents,
                 )
             }
         }
@@ -118,6 +128,8 @@ private fun ComponentsGrid(
     onDelete: (Component) -> Unit,
     onAddToCart: (Component) -> Unit,
     onUpdateCartQuantity: (Component, Int) -> Unit,
+    canManageComponent: (Component) -> Boolean = { !isReadOnly },
+    cartComponents: List<Component> = emptyList(),
 ) {
     val state = rememberLazyGridState()
     LazyVerticalGrid(
@@ -138,6 +150,8 @@ private fun ComponentsGrid(
                 onDelete = { onDelete(component) },
                 onAddToCart = { onAddToCart(component) },
                 onUpdateCartQuantity = { delta -> onUpdateCartQuantity(component, delta) },
+                canManage = canManageComponent(component),
+                cartComponents = cartComponents,
             )
         }
     }

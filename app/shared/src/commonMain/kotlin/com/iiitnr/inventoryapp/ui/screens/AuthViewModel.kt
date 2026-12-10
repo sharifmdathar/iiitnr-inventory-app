@@ -67,12 +67,13 @@ class AuthViewModel(
         idToken: String,
         role: UserRole? = null,
         onSuccess: () -> Unit,
+        lab: String? = null,
     ) {
         viewModelScope.launch {
             isLoading = true
             errorMessage = null
             try {
-                val response = authApiService.signInWithGoogle(GoogleSignInRequest(idToken, role))
+                val response = authApiService.signInWithGoogle(GoogleSignInRequest(idToken, role, lab))
                 tokenManager.saveToken(response.token)
                 onSuccess()
             } catch (e: Exception) {

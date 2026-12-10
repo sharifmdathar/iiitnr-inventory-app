@@ -32,7 +32,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.iiitnr.inventoryapp.data.models.Component
 import com.iiitnr.inventoryapp.data.models.ComponentCategory
-import com.iiitnr.inventoryapp.data.models.ComponentLocation
 import com.iiitnr.inventoryapp.data.models.ComponentRequest
 import com.iiitnr.inventoryapp.data.models.Request
 import com.iiitnr.inventoryapp.data.models.User
@@ -49,6 +48,7 @@ import com.iiitnr.inventoryapp.ui.components.components.ComponentDialog
 import com.iiitnr.inventoryapp.ui.components.components.ComponentsContent
 import com.iiitnr.inventoryapp.ui.components.components.ComponentsTopBar
 import com.iiitnr.inventoryapp.ui.components.components.MergeRequestChoiceDialog
+import com.iiitnr.inventoryapp.ui.components.components.canUserManageComponent
 import com.iiitnr.inventoryapp.ui.platform.CameraCaptureContent
 import com.iiitnr.inventoryapp.ui.platform.pickImage
 import kotlinx.coroutines.launch
@@ -166,11 +166,13 @@ fun ComponentsScreen(
             onCategoryFilterChange = { viewModel.categoryFilter = it },
             locationFilter = viewModel.locationFilter,
             onLocationFilterChange = { viewModel.locationFilter = it },
+            locationOptions = viewModel.visibleLocationLabels,
             isLoading = viewModel.isLoading,
             errorMessage = viewModel.errorMessage,
             components = viewModel.components,
             filteredComponents = viewModel.filteredComponents,
             isReadOnly = isReadOnly,
+            canManageComponent = { canUserManageComponent(viewModel.currentUser, it) },
             cartQuantities = viewModel.cartQuantities,
             onRetry = { viewModel.loadComponents() },
             onEdit = { component ->
@@ -192,6 +194,8 @@ fun ComponentsScreen(
     ComponentsDialogs(
         showEditDialog = showDialog && !isReadOnly,
         editingComponent = viewModel.editingComponent,
+        locationOptions = viewModel.editableLocationLabels,
+        canChangeLocation = viewModel.canChangeEditingLocation,
         onDismissEdit = { showDialog = false },
         onSaveEdit = { request ->
             viewModel.saveComponent(request) { showDialog = false }
@@ -328,6 +332,7 @@ private fun ComponentsScreenBody(
     onCategoryFilterChange: (String?) -> Unit,
     locationFilter: String?,
     onLocationFilterChange: (String?) -> Unit,
+    locationOptions: List<String>,
     isLoading: Boolean,
     errorMessage: String?,
     components: List<Component>,
@@ -339,6 +344,7 @@ private fun ComponentsScreenBody(
     onDelete: (Component) -> Unit,
     onAddToCart: (Component) -> Unit,
     onUpdateCartQuantity: (Component, Int) -> Unit,
+    canManageComponent: (Component) -> Boolean = { !isReadOnly },
 ) {
     ResponsiveContent(modifier = Modifier.padding(paddingValues).fillMaxSize()) { widthClass ->
         Column(modifier = Modifier.fillMaxSize()) {
@@ -349,6 +355,7 @@ private fun ComponentsScreenBody(
                 onCategoryFilterChange = onCategoryFilterChange,
                 locationFilter = locationFilter,
                 onLocationFilterChange = onLocationFilterChange,
+                locationOptions = locationOptions,
                 widthClass = widthClass,
             )
 
@@ -360,6 +367,7 @@ private fun ComponentsScreenBody(
                 allComponents = components,
                 searchQuery = searchQuery,
                 isReadOnly = isReadOnly,
+                canManageComponent = canManageComponent,
                 cartQuantities = cartQuantities,
                 onRetry = onRetry,
                 onEdit = onEdit,
@@ -383,6 +391,7 @@ private fun ComponentsHeader(
     onCategoryFilterChange: (String?) -> Unit,
     locationFilter: String?,
     onLocationFilterChange: (String?) -> Unit,
+    locationOptions: List<String>,
     widthClass: ScreenWidthClass,
 ) {
     Column(
@@ -410,6 +419,7 @@ private fun ComponentsHeader(
                     onCategoryFilterChange = onCategoryFilterChange,
                     locationFilter = locationFilter,
                     onLocationFilterChange = onLocationFilterChange,
+                    locationOptions = locationOptions,
                 )
             } else {
                 ComponentFilterRow(
@@ -419,7 +429,7 @@ private fun ComponentsHeader(
                 )
 
                 ComponentFilterRow(
-                    options = listOf("All") + ComponentLocation.labels,
+                    options = listOf("All") + locationOptions,
                     selected = locationFilter,
                     onSelectedChange = onLocationFilterChange,
                 )
@@ -440,6 +450,7 @@ private fun UnifiedComponentFilterRow(
     onCategoryFilterChange: (String?) -> Unit,
     locationFilter: String?,
     onLocationFilterChange: (String?) -> Unit,
+    locationOptions: List<String>,
 ) {
     LazyRow(
         modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
@@ -464,7 +475,7 @@ private fun UnifiedComponentFilterRow(
             )
         }
 
-        items(listOf("All") + ComponentLocation.labels) { option ->
+        items(listOf("All") + locationOptions) { option ->
             ComponentFilterChip(
                 option = option,
                 selected =
@@ -552,6 +563,8 @@ private fun ComponentsDialogs(
     onMergeIntoRequest: () -> Unit,
     onSubmitAsNewRequest: () -> Unit,
     onDismissMergeChoice: () -> Unit,
+    locationOptions: List<String> = emptyList(),
+    canChangeLocation: Boolean = true,
 ) {
     if (showEditDialog) {
         ComponentDialog(
@@ -562,6 +575,8 @@ private fun ComponentsDialogs(
             onTakePhoto = onTakePhoto,
             onRemoveImage = onRemoveImage,
             isUploading = isUploadingImage,
+            locationOptions = locationOptions,
+            canChangeLocation = canChangeLocation,
         )
     }
 

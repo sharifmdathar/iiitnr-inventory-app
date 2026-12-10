@@ -51,6 +51,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import com.iiitnr.inventoryapp.data.models.ComponentLocation
 import com.iiitnr.inventoryapp.data.models.Request
 import com.iiitnr.inventoryapp.data.models.RequestItem
 import com.iiitnr.inventoryapp.data.models.RequestStatus
@@ -65,6 +66,7 @@ import com.iiitnr.inventoryapp.ui.components.requests.RejectReasonDialog
 import com.iiitnr.inventoryapp.ui.components.requests.RenewReasonDialog
 import com.iiitnr.inventoryapp.ui.components.requests.RequestDetailDialog
 import com.iiitnr.inventoryapp.ui.components.requests.RequestDetailPane
+import com.iiitnr.inventoryapp.ui.components.requests.RequestLabFilterRow
 import com.iiitnr.inventoryapp.ui.components.requests.RequestQrDialog
 import com.iiitnr.inventoryapp.ui.components.requests.RequestsContent
 import com.iiitnr.inventoryapp.ui.components.requests.RequestsTopBar
@@ -309,6 +311,9 @@ fun RequestsScreen(
                 onSearchQueryChange = { viewModel.searchQuery = it },
                 statusFilter = viewModel.statusFilter,
                 onStatusFilterChange = { viewModel.statusFilter = it },
+                labFilter = viewModel.labFilter,
+                onLabFilterChange = { viewModel.labFilter = it },
+                labOptions = viewModel.visibleLabs,
                 isLoading = isLoading,
                 errorMessage = errorMessage,
                 requests = requests,
@@ -532,6 +537,9 @@ private fun RequestsScreenBody(
     selectedRequestId: String? = null,
     onSelectRequest: (Request) -> Unit = {},
     selectedRequest: Request? = null,
+    labFilter: ComponentLocation? = null,
+    onLabFilterChange: (ComponentLocation?) -> Unit = {},
+    labOptions: List<ComponentLocation> = emptyList(),
 ) {
     Column(modifier = Modifier.padding(paddingValues).fillMaxSize()) {
         RequestsHeader(
@@ -539,6 +547,9 @@ private fun RequestsScreenBody(
             onSearchQueryChange = onSearchQueryChange,
             statusFilter = statusFilter,
             onStatusFilterChange = onStatusFilterChange,
+            labFilter = labFilter,
+            onLabFilterChange = onLabFilterChange,
+            labOptions = labOptions,
         )
 
         if (widthClass == ScreenWidthClass.Expanded) {
@@ -598,6 +609,9 @@ private fun RequestsHeader(
     onSearchQueryChange: (String) -> Unit,
     statusFilter: RequestStatus?,
     onStatusFilterChange: (RequestStatus?) -> Unit,
+    labFilter: ComponentLocation? = null,
+    onLabFilterChange: (ComponentLocation?) -> Unit = {},
+    labOptions: List<ComponentLocation> = emptyList(),
 ) {
     Column(
         modifier = Modifier.fillMaxWidth(),
@@ -622,6 +636,14 @@ private fun RequestsHeader(
                 statusFilter = statusFilter,
                 onStatusFilterChange = onStatusFilterChange,
             )
+
+            if (labOptions.isNotEmpty()) {
+                RequestLabFilterRow(
+                    labFilter = labFilter,
+                    onLabFilterChange = onLabFilterChange,
+                    labOptions = labOptions,
+                )
+            }
         }
 
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
@@ -813,6 +835,9 @@ private fun RequestsScreenScaffold(
     selectedRequestId: String? = null,
     onSelectRequest: (Request) -> Unit = {},
     selectedRequest: Request? = null,
+    labFilter: ComponentLocation? = null,
+    onLabFilterChange: (ComponentLocation?) -> Unit = {},
+    labOptions: List<ComponentLocation> = emptyList(),
 ) {
     Scaffold(
         topBar = {
@@ -834,6 +859,9 @@ private fun RequestsScreenScaffold(
             onSearchQueryChange = onSearchQueryChange,
             statusFilter = statusFilter,
             onStatusFilterChange = onStatusFilterChange,
+            labFilter = labFilter,
+            onLabFilterChange = onLabFilterChange,
+            labOptions = labOptions,
             isLoading = isLoading,
             errorMessage = errorMessage,
             requests = requests,

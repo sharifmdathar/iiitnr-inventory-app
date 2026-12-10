@@ -28,6 +28,8 @@ preserved; grouping the file the same way just makes it easier to read.
 - new: Cancel a cash payment request yourself before handing the money over, or switch it to UPI instead
 - improved: Notification texts read more naturally — plain project names and clear next steps instead of status codes like (ISSUED)
 - improved: Payment decision notices now read as one plain sentence that spells out the reason
+- improved: Lab assistants now manage only their own lab's components, requests and fines; admins still see and act on every lab
+- improved: A request can only hold items from one lab, so items from several labs need separate requests
 - ui: Ended request badges now show what is still outstanding at a glance: Expired, Fine Due or Settled
 
 ## 1.18.2

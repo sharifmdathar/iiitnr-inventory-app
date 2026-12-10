@@ -12,6 +12,7 @@ import com.iiitnr.inventoryapp.data.cache.ComponentsCache
 import com.iiitnr.inventoryapp.data.cache.DraftCache
 import com.iiitnr.inventoryapp.data.models.AppError
 import com.iiitnr.inventoryapp.data.models.Component
+import com.iiitnr.inventoryapp.data.models.ComponentLocation
 import com.iiitnr.inventoryapp.data.models.ComponentRequest
 import com.iiitnr.inventoryapp.data.models.CreateRequestPayload
 import com.iiitnr.inventoryapp.data.models.MergeItemsPayload
@@ -20,6 +21,11 @@ import com.iiitnr.inventoryapp.data.models.RequestItemPayload
 import com.iiitnr.inventoryapp.data.models.User
 import com.iiitnr.inventoryapp.data.models.UserRole
 import com.iiitnr.inventoryapp.data.storage.TokenManager
+import com.iiitnr.inventoryapp.ui.components.components.allCatalogLocationLabels
+import com.iiitnr.inventoryapp.ui.components.components.cartLabConflict
+import com.iiitnr.inventoryapp.ui.components.components.filterComponents
+import com.iiitnr.inventoryapp.ui.components.components.manageableLocationLabels
+import com.iiitnr.inventoryapp.ui.components.components.validateComponentLocation
 import com.iiitnr.inventoryapp.ui.components.requests.mergeCandidateRequests
 import com.iiitnr.inventoryapp.utils.toAppError
 import kotlinx.coroutines.CancellationException
@@ -50,6 +56,18 @@ class ComponentsViewModel(
     var currentUser by mutableStateOf<User?>(null)
         private set
     var cartQuantities by mutableStateOf<Map<String, Int>>(emptyMap())
+
+    /** Location labels available for browsing the global component catalog. */
+    val visibleLocationLabels: List<String>
+        get() = allCatalogLocationLabels()
+
+    /** Location labels the signed-in user may create or edit components in. */
+    val editableLocationLabels: List<String>
+        get() = manageableLocationLabels(currentUser)
+
+    /** LAs cannot move an existing component to another lab; only admins can. */
+    val canChangeEditingLocation: Boolean
+        get() = currentUser?.role == UserRole.ADMIN || editingComponent == null
 
     var searchQuery by mutableStateOf("")
     var categoryFilter by mutableStateOf<String?>(null)
@@ -108,26 +126,7 @@ class ComponentsViewModel(
     private var isRestoringDraft = false
 
     val filteredComponents: List<Component>
-        get() {
-            val query = searchQuery.trim().lowercase()
-            return components.filter { component ->
-                val matchesQuery =
-                    query.isEmpty() ||
-                        component.name.lowercase().contains(query) ||
-                        component.description
-                            ?.lowercase()
-                            ?.contains(query) == true ||
-                        component.category
-                            ?.lowercase()
-                            ?.contains(query) == true ||
-                        component.location?.lowercase()?.contains(query) == true
-
-                val matchesCategory = categoryFilter?.let { component.category == it } ?: true
-                val matchesLocation = locationFilter?.let { component.location == it } ?: true
-
-                matchesQuery && matchesCategory && matchesLocation
-            }
-        }
+        get() = filterComponents(components, searchQuery, categoryFilter, locationFilter)
 
     init {
         loadInitialData()
@@ -326,6 +325,15 @@ class ComponentsViewModel(
         val currentQty = cartQuantities[component.id] ?: 0
         val newQty = (currentQty + delta).coerceIn(0, component.availableQuantity)
 
+        if (newQty > currentQty) {
+            val conflict = cartLabConflict(components.filter { it.id in cartQuantities }, component)
+            if (conflict != null) {
+                if (showCartDialog) cartError = conflict
+                _snackbarMessages.tryEmit(conflict)
+                return
+            }
+        }
+
         cartQuantities =
             if (newQty > 0) {
                 cartQuantities + (component.id to newQty)
@@ -384,10 +392,16 @@ class ComponentsViewModel(
             try {
                 val token = tokenManager.token.first()
                 if (token != null) {
+                    val cartLab =
+                        components
+                            .filter { it.id in cartQuantities }
+                            .mapNotNull { ComponentLocation.fromRaw(it.location) }
+                            .firstOrNull()
                     val pending =
                         mergeCandidateRequests(
                             requestApiService.getMyPendingRequests(token).requests,
                             currentUserId,
+                            cartLab,
                         )
                     if (pending.isNotEmpty()) {
                         mergeCandidates = pending
@@ -534,6 +548,15 @@ class ComponentsViewModel(
         request: ComponentRequest,
         onDismiss: () -> Unit,
     ) {
+        val validationError = validateComponentLocation(request.location, currentUser)
+        if (validationError != null) {
+            _snackbarMessages.tryEmit(validationError)
+            return
+        }
+        val normalizedRequest =
+            request.copy(
+                location = ComponentLocation.fromRaw(request.location)?.apiValue ?: request.location,
+            )
         viewModelScope.launch {
             try {
                 val token = tokenManager.token.first()
@@ -542,12 +565,12 @@ class ComponentsViewModel(
                         componentApiService.updateComponent(
                             token,
                             editingComponent!!.id,
-                            request,
+                            normalizedRequest,
                         )
                     } else {
                         componentApiService.createComponent(
                             token,
-                            request,
+                            normalizedRequest,
                         )
                     }
                     onDismiss()

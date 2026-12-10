@@ -19,6 +19,7 @@ data class LoginRequest(
 data class GoogleSignInRequest(
     val idToken: String,
     val role: UserRole? = null,
+    val lab: String? = null,
 )
 
 @Serializable
@@ -31,6 +32,7 @@ data class User(
     val batch: String? = null,
     val branch: String? = null,
     val createdAt: String? = null,
+    val labs: List<String> = emptyList(),
 )
 
 @Serializable
@@ -74,4 +76,5 @@ data class UpdateUserRequest(
     val role: UserRole? = null,
     val batch: String? = null,
     val branch: String? = null,
+    val labs: List<String>? = null,
 )

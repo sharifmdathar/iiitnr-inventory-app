@@ -37,6 +37,7 @@ data class Request(
     val fineFinalizedAt: String? = null,
     val fineSettledAt: String? = null,
     val otp: String? = null,
+    val lab: String? = null,
 )
 
 @Serializable

@@ -65,6 +65,8 @@ fun ComponentCard(
     onAddToCart: (() -> Unit)? = null,
     onUpdateCartQuantity: ((Int) -> Unit)? = null,
     modifier: Modifier = Modifier,
+    canManage: Boolean = !isReadOnly,
+    cartComponents: List<Component> = emptyList(),
 ) {
     var enlargedImageUrl by remember { mutableStateOf<String?>(null) }
 
@@ -123,58 +125,17 @@ fun ComponentCard(
                         )
                     }
                 }
-                Row {
-                    if (!isReadOnly && cartQuantities.isEmpty()) {
-                        TooltipIconButton(tooltip = "Edit", onClick = onEdit) {
-                            Icon(
-                                Icons.Default.Edit,
-                                contentDescription = "Edit",
-                                tint = MaterialTheme.colorScheme.primary,
-                            )
-                        }
-                        TooltipIconButton(tooltip = "Delete", onClick = onDelete) {
-                            Icon(
-                                Icons.Default.Delete,
-                                contentDescription = "Delete",
-                                tint = MaterialTheme.colorScheme.error,
-                            )
-                        }
-                    }
-                    if (cartQuantity == 0) {
-                        AddToRequestButton(
-                            enabled = component.availableQuantity > 0,
-                            onClick = { onAddToCart?.invoke() },
-                        )
-                    } else {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            TooltipIconButton(
-                                tooltip = "Decrease quantity",
-                                onClick = { onUpdateCartQuantity?.invoke(-1) },
-                            ) {
-                                Icon(
-                                    Icons.Default.Remove,
-                                    contentDescription = "Decrease quantity",
-                                )
-                            }
-                            Text(
-                                text = cartQuantity.toString(),
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.primary,
-                            )
-                            TooltipIconButton(
-                                tooltip = "Increase quantity",
-                                onClick = { onUpdateCartQuantity?.invoke(1) },
-                                enabled = cartQuantity < component.availableQuantity,
-                            ) {
-                                Icon(
-                                    Icons.Default.Add,
-                                    contentDescription = "Increase quantity",
-                                )
-                            }
-                        }
-                    }
-                }
+                ComponentCardActions(
+                    component = component,
+                    canManage = canManage,
+                    cartQuantity = cartQuantity,
+                    cartQuantities = cartQuantities,
+                    cartComponents = cartComponents,
+                    onEdit = onEdit,
+                    onDelete = onDelete,
+                    onAddToCart = onAddToCart,
+                    onUpdateCartQuantity = onUpdateCartQuantity,
+                )
             }
 
             Spacer(modifier = Modifier.height(12.dp))
@@ -239,13 +200,101 @@ fun ComponentCard(
     }
 }
 
+/** Edit/delete and cart quantity controls in the top-right of [ComponentCard]. */
+@Composable
+private fun ComponentCardActions(
+    component: Component,
+    canManage: Boolean,
+    cartQuantity: Int,
+    cartQuantities: Map<String, Int>,
+    cartComponents: List<Component>,
+    onEdit: () -> Unit,
+    onDelete: () -> Unit,
+    onAddToCart: (() -> Unit)?,
+    onUpdateCartQuantity: ((Int) -> Unit)?,
+) {
+    Row {
+        if (canManage && cartQuantities.isEmpty()) {
+            TooltipIconButton(tooltip = "Edit", onClick = onEdit) {
+                Icon(
+                    Icons.Default.Edit,
+                    contentDescription = "Edit",
+                    tint = MaterialTheme.colorScheme.primary,
+                )
+            }
+            TooltipIconButton(tooltip = "Delete", onClick = onDelete) {
+                Icon(
+                    Icons.Default.Delete,
+                    contentDescription = "Delete",
+                    tint = MaterialTheme.colorScheme.error,
+                )
+            }
+        }
+        if (cartQuantity == 0) {
+            val hasLabConflict = cartLabConflict(cartComponents, component) != null
+            AddToRequestButton(
+                enabled = component.availableQuantity > 0 && !hasLabConflict,
+                tooltip =
+                    if (hasLabConflict) {
+                        "One lab per request — submit or clear your current request first"
+                    } else {
+                        "Add to request"
+                    },
+                onClick = { onAddToCart?.invoke() },
+            )
+        } else {
+            CartQuantityStepper(
+                cartQuantity = cartQuantity,
+                availableQuantity = component.availableQuantity,
+                onUpdateCartQuantity = onUpdateCartQuantity,
+            )
+        }
+    }
+}
+
+@Composable
+private fun CartQuantityStepper(
+    cartQuantity: Int,
+    availableQuantity: Int,
+    onUpdateCartQuantity: ((Int) -> Unit)?,
+) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        TooltipIconButton(
+            tooltip = "Decrease quantity",
+            onClick = { onUpdateCartQuantity?.invoke(-1) },
+        ) {
+            Icon(
+                Icons.Default.Remove,
+                contentDescription = "Decrease quantity",
+            )
+        }
+        Text(
+            text = cartQuantity.toString(),
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.primary,
+        )
+        TooltipIconButton(
+            tooltip = "Increase quantity",
+            onClick = { onUpdateCartQuantity?.invoke(1) },
+            enabled = cartQuantity < availableQuantity,
+        ) {
+            Icon(
+                Icons.Default.Add,
+                contentDescription = "Increase quantity",
+            )
+        }
+    }
+}
+
 /** Add-to-request control with a hover hint. */
 @Composable
 private fun AddToRequestButton(
     enabled: Boolean,
+    tooltip: String = "Add to request",
     onClick: () -> Unit,
 ) {
-    TooltipIconButton(tooltip = "Add to request", onClick = onClick, enabled = enabled) {
+    TooltipIconButton(tooltip = tooltip, onClick = onClick, enabled = enabled) {
         Icon(
             Icons.AutoMirrored.Outlined.PlaylistAdd,
             contentDescription = "Add to request",

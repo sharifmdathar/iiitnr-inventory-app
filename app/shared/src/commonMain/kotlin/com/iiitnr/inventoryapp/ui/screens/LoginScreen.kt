@@ -2,6 +2,7 @@ package com.iiitnr.inventoryapp.ui.screens
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,17 +22,22 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.School
 import androidx.compose.material.icons.filled.Work
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -44,7 +50,9 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.iiitnr.inventoryapp.data.BuildFlags
+import com.iiitnr.inventoryapp.data.models.ComponentLocation
 import com.iiitnr.inventoryapp.data.models.UserRole
+import com.iiitnr.inventoryapp.ui.components.common.handCursor
 import com.iiitnr.inventoryapp.ui.theme.RoleFaculty
 import com.iiitnr.inventoryapp.ui.theme.RoleLA
 import com.iiitnr.inventoryapp.ui.theme.RoleStudent
@@ -60,6 +68,30 @@ fun LoginScreen(
     val isLoading = viewModel.isLoading
     val errorMessage = viewModel.errorMessage
     val passwordFocusRequester = remember { FocusRequester() }
+    var showLabPicker by remember { mutableStateOf(false) }
+    var selectedLab by remember { mutableStateOf<ComponentLocation?>(null) }
+
+    if (showLabPicker) {
+        LabPickerDialog(
+            selected = selectedLab,
+            onSelect = { selectedLab = it },
+            onConfirm = {
+                val chosenLab = selectedLab ?: return@LabPickerDialog
+                showLabPicker = false
+                onGoogleSignInClick { idToken ->
+                    if (idToken != null) {
+                        viewModel.googleSignIn(
+                            idToken = idToken,
+                            role = UserRole.LA,
+                            onSuccess = onLoginSuccess,
+                            lab = chosenLab.apiValue,
+                        )
+                    }
+                }
+            },
+            onDismiss = { showLabPicker = false },
+        )
+    }
 
     Column(
         modifier =
@@ -137,11 +169,8 @@ fun LoginScreen(
                 iconBg = RoleLA.copy(alpha = 0.15f),
                 iconTint = RoleLA,
                 onClick = {
-                    onGoogleSignInClick { idToken ->
-                        if (idToken != null) {
-                            viewModel.googleSignIn(idToken, UserRole.LA, onLoginSuccess)
-                        }
-                    }
+                    selectedLab = null
+                    showLabPicker = true
                 },
                 modifier = cardModifier,
             )
@@ -225,6 +254,56 @@ fun LoginScreen(
             )
         }
     }
+}
+
+@Composable
+private fun LabPickerDialog(
+    selected: ComponentLocation?,
+    onSelect: (ComponentLocation) -> Unit,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Choose your lab") },
+        text = {
+            Column {
+                Text(
+                    text = "You will only be able to manage items in this lab.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                ComponentLocation.entries.forEach { lab ->
+                    Row(
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .handCursor()
+                                .clickable { onSelect(lab) }
+                                .padding(vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        RadioButton(selected = lab == selected, onClick = null)
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(lab.label)
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = onConfirm,
+                enabled = selected != null,
+            ) {
+                Text("Continue")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Cancel")
+            }
+        },
+    )
 }
 
 @Composable

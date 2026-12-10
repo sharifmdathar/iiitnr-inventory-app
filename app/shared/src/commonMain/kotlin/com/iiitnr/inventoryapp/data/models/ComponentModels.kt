@@ -25,8 +25,38 @@ enum class ComponentLocation(
     ROBO_LAB("Robo Lab"),
     VLSI_LAB("VLSI Lab"), ;
 
+    /** Canonical value stored by the backend (`IoT_Lab`, `Robo_Lab`, `VLSI_Lab`). */
+    val apiValue: String
+        get() = label.replace(' ', '_')
+
     companion object {
         val labels: List<String> = entries.map { it.label }
+
+        /** Parses an API value (`IoT_Lab`), enum name (`IOT_LAB`), or display label (`IoT Lab`). */
+        fun fromRaw(raw: String?): ComponentLocation? {
+            val trimmed = raw?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+            return entries.firstOrNull {
+                it.name.equals(trimmed, ignoreCase = true) ||
+                    it.label.equals(trimmed, ignoreCase = true)
+            }
+        }
+
+        /** Human label for any stored or user-entered lab value, falling back to cleaned text. */
+        fun labelOf(raw: String): String = fromRaw(raw)?.label ?: raw.replace('_', ' ')
+
+        /** True when [first] and [second] denote the same lab regardless of label/enum casing. */
+        fun matches(
+            first: String?,
+            second: String?,
+        ): Boolean {
+            val parsedFirst = fromRaw(first)
+            val parsedSecond = fromRaw(second)
+            return if (parsedFirst != null && parsedSecond != null) {
+                parsedFirst == parsedSecond
+            } else {
+                first != null && second != null && first.trim().equals(second.trim(), ignoreCase = true)
+            }
+        }
     }
 }
 

@@ -11,6 +11,7 @@ import com.iiitnr.inventoryapp.data.api.RequestApiService
 import com.iiitnr.inventoryapp.data.cache.ComponentsCache
 import com.iiitnr.inventoryapp.data.models.AppError
 import com.iiitnr.inventoryapp.data.models.AppHttpException
+import com.iiitnr.inventoryapp.data.models.ComponentLocation
 import com.iiitnr.inventoryapp.data.models.IssueItemPayload
 import com.iiitnr.inventoryapp.data.models.Request
 import com.iiitnr.inventoryapp.data.models.RequestStatus
@@ -20,7 +21,9 @@ import com.iiitnr.inventoryapp.data.models.User
 import com.iiitnr.inventoryapp.data.models.UserRole
 import com.iiitnr.inventoryapp.data.storage.TokenManager
 import com.iiitnr.inventoryapp.ui.components.requests.REQUEST_QR_PREFIX
+import com.iiitnr.inventoryapp.ui.components.requests.filterRequests
 import com.iiitnr.inventoryapp.ui.components.requests.requestStatusActionSnackbarMessage
+import com.iiitnr.inventoryapp.ui.components.requests.visibleRequestLabsForUser
 import com.iiitnr.inventoryapp.utils.toAppError
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
@@ -50,6 +53,10 @@ class RequestsViewModel(
         private set
     var searchQuery by mutableStateOf("")
     var statusFilter by mutableStateOf<RequestStatus?>(null)
+    var labFilter by mutableStateOf<ComponentLocation?>(null)
+
+    val visibleLabs: List<ComponentLocation>
+        get() = visibleRequestLabsForUser(currentUser)
 
     private val _snackbarMessages = MutableSharedFlow<String>()
     val snackbarMessages = _snackbarMessages.asSharedFlow()
@@ -86,23 +93,7 @@ class RequestsViewModel(
     }
 
     val filteredRequests: List<Request>
-        get() {
-            val query = searchQuery.trim()
-            return requests.filter { request ->
-                val matchesStatus = statusFilter?.let { it == request.status } ?: true
-                val textMatches =
-                    listOfNotNull(
-                        request.projectTitle,
-                        request.user?.name,
-                        request.user?.email,
-                        request.targetFaculty?.name,
-                        request.targetFaculty?.email,
-                    ).any { it.contains(query, ignoreCase = true) }
-                val itemMatches = request.items.any { it.component?.name?.contains(query, ignoreCase = true) == true }
-
-                matchesStatus && (query.isBlank() || textMatches || itemMatches)
-            }
-        }
+        get() = filterRequests(requests, searchQuery, statusFilter, labFilter)
 
     init {
         loadUserData()

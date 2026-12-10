@@ -1,0 +1,67 @@
+package com.iiitnr.inventoryapp.ui.components.requests
+
+import com.iiitnr.inventoryapp.data.models.ComponentLocation
+import com.iiitnr.inventoryapp.data.models.Request
+import com.iiitnr.inventoryapp.data.models.RequestStatus
+import com.iiitnr.inventoryapp.data.models.User
+import com.iiitnr.inventoryapp.data.models.UserRole
+import kotlin.test.Test
+import kotlin.test.assertEquals
+
+class RequestLabRulesTest {
+    private fun request(
+        id: String,
+        lab: String?,
+        status: RequestStatus = RequestStatus.PENDING,
+    ) = Request(
+        id = id,
+        userId = "u1",
+        targetFacultyId = "f1",
+        projectTitle = "Project $id",
+        status = status,
+        createdAt = "",
+        updatedAt = "",
+        lab = lab,
+    )
+
+    private fun user(
+        role: UserRole,
+        labs: List<String> = emptyList(),
+    ) = User(
+        id = "u1",
+        email = "u1@iiitnr.edu.in",
+        role = role,
+        labs = labs,
+    )
+
+    @Test
+    fun visibleLabsHidesFilterUntilUserLoadsAndForSingleLabLa() {
+        assertEquals(emptyList(), visibleRequestLabsForUser(null))
+        assertEquals(emptyList(), visibleRequestLabsForUser(user(UserRole.LA, listOf("IoT_Lab"))))
+        assertEquals(
+            listOf(ComponentLocation.IOT_LAB, ComponentLocation.ROBO_LAB),
+            visibleRequestLabsForUser(user(UserRole.LA, listOf("IoT_Lab", "Robo_Lab"))),
+        )
+        assertEquals(ComponentLocation.entries, visibleRequestLabsForUser(user(UserRole.ADMIN)))
+        assertEquals(ComponentLocation.entries, visibleRequestLabsForUser(user(UserRole.STUDENT)))
+    }
+
+    @Test
+    fun filterRequestsMatchesLabNormalized() {
+        val requests =
+            listOf(
+                request("r1", "IoT_Lab"),
+                request("r2", "Robo_Lab"),
+                request("r3", null),
+            )
+
+        assertEquals(
+            listOf("r1"),
+            filterRequests(requests, "", null, ComponentLocation.IOT_LAB).map { it.id },
+        )
+        assertEquals(
+            listOf("r1", "r2", "r3"),
+            filterRequests(requests, "", null, null).map { it.id },
+        )
+    }
+}

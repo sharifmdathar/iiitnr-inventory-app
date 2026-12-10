@@ -3,6 +3,7 @@ package com.iiitnr.inventoryapp.ui.components.components
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import com.iiitnr.inventoryapp.data.models.Component
 import com.iiitnr.inventoryapp.ui.components.common.EmptyState
@@ -26,7 +27,12 @@ fun ComponentsContent(
     onUpdateCartQuantity: (Component, Int) -> Unit,
     modifier: Modifier = Modifier,
     widthClass: ScreenWidthClass = ScreenWidthClass.Compact,
+    canManageComponent: (Component) -> Boolean = { !isReadOnly },
 ) {
+    val cartComponents =
+        remember(allComponents, cartQuantities) {
+            allComponents.filter { it.id in cartQuantities }
+        }
     Box(modifier = modifier.fillMaxSize()) {
         when {
             isLoading -> LoadingIndicator()
@@ -52,6 +58,8 @@ fun ComponentsContent(
                     onAddToCart = onAddToCart,
                     onUpdateCartQuantity = onUpdateCartQuantity,
                     widthClass = widthClass,
+                    canManageComponent = canManageComponent,
+                    cartComponents = cartComponents,
                 )
         }
     }

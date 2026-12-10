@@ -1,5 +1,6 @@
 package com.iiitnr.inventoryapp.ui.components.requests
 
+import com.iiitnr.inventoryapp.data.models.ComponentLocation
 import com.iiitnr.inventoryapp.data.models.Request
 import com.iiitnr.inventoryapp.data.models.RequestItem
 import com.iiitnr.inventoryapp.data.models.RequestStatus
@@ -112,5 +113,18 @@ class RequestMergeRulesTest {
             )
 
         assertEquals("1 item(s)", mergeCandidateDetails(candidate, emptyList()))
+    }
+
+    @Test
+    fun filtersCandidatesByCartLabWhenProvided() {
+        val iot = request("iot").copy(lab = "IoT_Lab")
+        val robo = request("robo").copy(lab = "Robo_Lab")
+        val legacy = request("legacy").copy(lab = null)
+
+        assertEquals(
+            listOf("iot", "legacy"),
+            mergeCandidateRequests(listOf(iot, robo, legacy), "student-1", ComponentLocation.IOT_LAB)
+                .map { it.id },
+        )
     }
 }

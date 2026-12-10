@@ -58,6 +58,8 @@ fun ComponentDialog(
     onTakePhoto: () -> Unit,
     onRemoveImage: () -> Unit,
     isUploading: Boolean = false,
+    locationOptions: List<String> = ComponentLocation.labels,
+    canChangeLocation: Boolean = true,
 ) {
     var name by remember { mutableStateOf(component?.name.orEmpty()) }
     var description by remember { mutableStateOf(component?.description.orEmpty()) }
@@ -67,7 +69,10 @@ fun ComponentDialog(
         mutableStateOf(component?.availableQuantity?.toString().orEmpty())
     }
     var category by remember { mutableStateOf(component?.category.orEmpty()) }
-    var location by remember { mutableStateOf(component?.location?.replace('_', ' ').orEmpty()) }
+    val initialLocation =
+        component?.location?.let { ComponentLocation.labelOf(it) }
+            ?: if (locationOptions.size == 1) locationOptions.first() else ""
+    var location by remember { mutableStateOf(initialLocation) }
     var isSaving by remember { mutableStateOf(false) }
 
     LaunchedEffect(component?.imageUrl) {
@@ -111,6 +116,8 @@ fun ComponentDialog(
                 },
                 onCategoryChange = { category = it },
                 onLocationChange = { location = it },
+                locationOptions = locationOptions,
+                canChangeLocation = canChangeLocation,
                 showImageActions = component != null,
                 onPickImage = onPickImage,
                 onTakePhoto = onTakePhoto,
@@ -126,9 +133,11 @@ fun ComponentDialog(
             )
         },
         confirmButton = {
+            val locationValid = isValidLocationSelection(location, locationOptions, canChangeLocation)
             Button(
                 onClick = {
                     isSaving = true
+                    val canonicalLocation = ComponentLocation.fromRaw(location)?.apiValue
                     onSave(
                         ComponentRequest(
                             name = name.trim(),
@@ -137,12 +146,12 @@ fun ComponentDialog(
                             totalQuantity = totalQuantity.toIntOrNull() ?: 0,
                             availableQuantity = availableQuantity.toIntOrNull() ?: totalQuantity.toIntOrNull(),
                             category = category.trim().takeIf { it.isNotBlank() },
-                            location = location.trim().takeIf { it.isNotBlank() },
+                            location = canonicalLocation ?: location.trim().takeIf { it.isNotBlank() },
                         ),
                     )
                     isSaving = false
                 },
-                enabled = !isSaving && !isUploading && name.isNotBlank(),
+                enabled = !isSaving && !isUploading && name.isNotBlank() && locationValid,
             ) {
                 if (isSaving || isUploading) {
                     CircularProgressIndicator(modifier = Modifier.size(16.dp))
@@ -180,6 +189,8 @@ private fun ComponentDialogFields(
     onTakePhoto: () -> Unit,
     onRemoveImage: () -> Unit,
     isUploading: Boolean = false,
+    locationOptions: List<String> = ComponentLocation.labels,
+    canChangeLocation: Boolean = true,
     modifier: Modifier = Modifier,
 ) {
     Column(
@@ -187,7 +198,6 @@ private fun ComponentDialogFields(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         val categoryOptions = ComponentCategory.labels
-        val locationOptions = ComponentLocation.labels
 
         var isCategoryExpanded by remember { mutableStateOf(false) }
         var isLocationExpanded by remember { mutableStateOf(false) }
@@ -349,6 +359,7 @@ private fun ComponentDialogFields(
                 expanded = isLocationExpanded,
                 onExpandedChange = { isLocationExpanded = it },
                 onSelect = onLocationChange,
+                enabled = canChangeLocation,
             )
         }
     }
@@ -406,27 +417,29 @@ private fun LocationDropdownField(
     expanded: Boolean,
     onExpandedChange: (Boolean) -> Unit,
     onSelect: (String) -> Unit,
+    enabled: Boolean = true,
 ) {
     ExposedDropdownMenuBox(
         modifier = modifier,
-        expanded = expanded,
-        onExpandedChange = onExpandedChange,
+        expanded = enabled && expanded,
+        onExpandedChange = { if (enabled) onExpandedChange(it) },
     ) {
         OutlinedTextField(
             value = value,
             onValueChange = {},
-            label = { Text("Location") },
+            label = { Text("Location *") },
             modifier =
                 Modifier.fillMaxWidth().menuAnchor(
                     type = ExposedDropdownMenuAnchorType.PrimaryNotEditable,
-                    enabled = true,
+                    enabled = enabled,
                 ),
+            enabled = enabled,
             readOnly = true,
             singleLine = true,
-            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
+            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = enabled && expanded) },
         )
         ExposedDropdownMenu(
-            expanded = expanded,
+            expanded = enabled && expanded,
             onDismissRequest = { onExpandedChange(false) },
             modifier = Modifier.exposedDropdownSize(matchAnchorWidth = true),
         ) {

@@ -1,6 +1,7 @@
 package com.iiitnr.inventoryapp.ui.screens
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,6 +22,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -48,6 +50,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.iiitnr.inventoryapp.data.models.ComponentLocation
 import com.iiitnr.inventoryapp.data.models.UpdateUserRequest
 import com.iiitnr.inventoryapp.data.models.User
 import com.iiitnr.inventoryapp.data.models.UserRole
@@ -188,7 +191,7 @@ fun UserManagementScreen(
     editingUser?.let { user ->
         EditUserDialog(
             user = user,
-            onSave = { name, role, batch, branch ->
+            onSave = { name, role, batch, branch, labs ->
                 viewModel.updateUser(
                     userId = user.id,
                     request =
@@ -197,6 +200,7 @@ fun UserManagementScreen(
                             role = role,
                             batch = batch.ifBlank { null },
                             branch = branch.ifBlank { null },
+                            labs = if (role == UserRole.LA) labs else null,
                         ),
                 )
                 editingUser = null
@@ -331,6 +335,14 @@ private fun UserCard(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
+            if (user.role == UserRole.LA && user.labs.isNotEmpty()) {
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = user.labs.joinToString(", ") { ComponentLocation.labelOf(it) },
+                    style = MaterialTheme.typography.labelMedium,
+                    color = roleColor,
+                )
+            }
             if (user.batch != null || user.branch != null) {
                 Spacer(Modifier.height(4.dp))
                 Row {
@@ -365,13 +377,14 @@ private fun UserCard(
 @Composable
 private fun EditUserDialog(
     user: User,
-    onSave: (name: String, role: UserRole, batch: String, branch: String) -> Unit,
+    onSave: (name: String, role: UserRole, batch: String, branch: String, labs: List<String>) -> Unit,
     onDismiss: () -> Unit,
 ) {
     var name by remember { mutableStateOf(user.name ?: "") }
     var role by remember { mutableStateOf(user.role) }
     var batch by remember { mutableStateOf(user.batch ?: "") }
     var branch by remember { mutableStateOf(user.branch ?: "") }
+    var labs by remember { mutableStateOf(user.labs.toSet()) }
     var roleDropdownExpanded by remember { mutableStateOf(false) }
 
     AlertDialog(
@@ -435,11 +448,39 @@ private fun EditUserDialog(
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
+                if (role == UserRole.LA) {
+                    Text(
+                        text = "Assigned labs",
+                        style = MaterialTheme.typography.labelLarge,
+                    )
+                    ComponentLocation.entries.forEach { location ->
+                        val checked = labs.any { ComponentLocation.fromRaw(it) == location }
+                        Row(
+                            modifier =
+                                Modifier
+                                    .fillMaxWidth()
+                                    .handCursor()
+                                    .clickable {
+                                        val next =
+                                            labs.filterNot { ComponentLocation.fromRaw(it) == location }.toSet()
+                                        labs = if (checked) next else labs + location.apiValue
+                                    },
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Checkbox(checked = checked, onCheckedChange = null)
+                            Text(location.label)
+                        }
+                    }
+                }
             }
         },
         confirmButton = {
             Button(
-                onClick = { onSave(name, role, batch, branch) },
+                enabled = role != UserRole.LA || labs.isNotEmpty(),
+                onClick = {
+                    val canonicalLabs = labs.mapNotNull { ComponentLocation.fromRaw(it)?.apiValue }
+                    onSave(name, role, batch, branch, canonicalLabs)
+                },
             ) {
                 Text("Save")
             }
