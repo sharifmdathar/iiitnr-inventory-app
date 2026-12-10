@@ -3,6 +3,7 @@ package com.iiitnr.inventoryapp.ui.screens
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -15,7 +16,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentHeight
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
@@ -24,7 +24,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalMinimumInteractiveComponentSize
@@ -58,7 +57,6 @@ import com.iiitnr.inventoryapp.data.models.RequestStatus
 import com.iiitnr.inventoryapp.data.models.UserRole
 import com.iiitnr.inventoryapp.ui.components.common.ResponsiveContent
 import com.iiitnr.inventoryapp.ui.components.common.ScreenWidthClass
-import com.iiitnr.inventoryapp.ui.components.common.SearchBar
 import com.iiitnr.inventoryapp.ui.components.common.WideContentWidth
 import com.iiitnr.inventoryapp.ui.components.common.handCursor
 import com.iiitnr.inventoryapp.ui.components.requests.FulfillByIdDialog
@@ -66,7 +64,6 @@ import com.iiitnr.inventoryapp.ui.components.requests.RejectReasonDialog
 import com.iiitnr.inventoryapp.ui.components.requests.RenewReasonDialog
 import com.iiitnr.inventoryapp.ui.components.requests.RequestDetailDialog
 import com.iiitnr.inventoryapp.ui.components.requests.RequestDetailPane
-import com.iiitnr.inventoryapp.ui.components.requests.RequestLabFilterRow
 import com.iiitnr.inventoryapp.ui.components.requests.RequestQrDialog
 import com.iiitnr.inventoryapp.ui.components.requests.RequestsContent
 import com.iiitnr.inventoryapp.ui.components.requests.RequestsTopBar
@@ -76,7 +73,6 @@ import com.iiitnr.inventoryapp.ui.components.requests.requiresRejectionReason
 import com.iiitnr.inventoryapp.ui.platform.QrScannerContent
 import com.iiitnr.inventoryapp.ui.platform.isQrScanAvailable
 import com.iiitnr.inventoryapp.ui.theme.AppTheme
-import com.iiitnr.inventoryapp.utils.requestStatusDisplayLabel
 import kotlinx.coroutines.launch
 import org.koin.compose.viewmodel.koinViewModel
 
@@ -558,105 +554,102 @@ private fun RequestsScreenBody(
             onShowMineChange = onShowMineChange,
         )
 
-        if (widthClass == ScreenWidthClass.Expanded) {
-            RequestsMasterDetail(
-                requests = requests,
-                filteredRequests = filteredRequests,
-                isLoading = isLoading,
-                errorMessage = errorMessage,
-                statusFilter = statusFilter,
-                searchQuery = searchQuery,
-                isFaculty = isFaculty,
-                onRetry = onRetry,
-                onDeleteRequest = onDeleteRequest,
-                onApproveRequest = onApproveRequest,
-                onRejectRequest = onRejectRequest,
-                onFulfillRequest = onFulfillRequest,
-                onReturnRequest = onReturnRequest,
-                onRequestRenew = onRequestRenew,
-                onApproveRenew = onApproveRenew,
-                onShowQr = onShowQr,
-                onCardClick = onCardClick,
-                selectedRequestId = selectedRequestId,
-                selectedRequest = selectedRequest,
-                onSelectRequest = onSelectRequest,
-                modifier = Modifier.weight(1f),
-            )
-        } else {
-            RequestsContent(
-                modifier = Modifier.padding(),
-                isLoading = isLoading,
-                errorMessage = errorMessage,
-                requests = filteredRequests,
-                allRequests = requests,
-                statusFilter = statusFilter,
-                searchQuery = searchQuery.trim(),
-                onRetry = onRetry,
-                onDeleteRequest = onDeleteRequest,
-                onApproveRequest = onApproveRequest,
-                onRejectRequest = onRejectRequest,
-                onFulfillRequest = onFulfillRequest,
-                onReturnRequest = onReturnRequest,
-                onRequestRenew = onRequestRenew,
-                onApproveRenew = onApproveRenew,
-                onShowQr = onShowQr,
-                onCardClick = onCardClick,
-                isFaculty = isFaculty,
-                selectedRequestId = selectedRequestId,
-            )
-        }
+        RequestsListPane(
+            requests = requests,
+            filteredRequests = filteredRequests,
+            isLoading = isLoading,
+            errorMessage = errorMessage,
+            statusFilter = statusFilter,
+            searchQuery = searchQuery,
+            isFaculty = isFaculty,
+            onRetry = onRetry,
+            onDeleteRequest = onDeleteRequest,
+            onApproveRequest = onApproveRequest,
+            onRejectRequest = onRejectRequest,
+            onFulfillRequest = onFulfillRequest,
+            onReturnRequest = onReturnRequest,
+            onRequestRenew = onRequestRenew,
+            onApproveRenew = onApproveRenew,
+            onShowQr = onShowQr,
+            onCardClick = onCardClick,
+            widthClass = widthClass,
+            selectedRequestId = selectedRequestId,
+            selectedRequest = selectedRequest,
+            onSelectRequest = onSelectRequest,
+        )
     }
 }
 
-/** Search + status filters, centred and capped above a divider. */
 @Composable
-private fun RequestsHeader(
-    searchQuery: String,
-    onSearchQueryChange: (String) -> Unit,
+private fun ColumnScope.RequestsListPane(
+    requests: List<Request>,
+    filteredRequests: List<Request>,
+    isLoading: Boolean,
+    errorMessage: String?,
     statusFilter: RequestStatus?,
-    onStatusFilterChange: (RequestStatus?) -> Unit,
-    labFilter: ComponentLocation? = null,
-    onLabFilterChange: (ComponentLocation?) -> Unit = {},
-    labOptions: List<ComponentLocation> = emptyList(),
-    showMine: Boolean = false,
-    onShowMineChange: ((Boolean) -> Unit)? = null,
+    searchQuery: String,
+    isFaculty: Boolean,
+    onRetry: () -> Unit,
+    onDeleteRequest: ((String) -> Unit)?,
+    onApproveRequest: ((String) -> Unit)?,
+    onRejectRequest: ((String) -> Unit)?,
+    onFulfillRequest: ((String) -> Unit)?,
+    onReturnRequest: ((String) -> Unit)?,
+    onRequestRenew: ((String) -> Unit)?,
+    onApproveRenew: ((String) -> Unit)?,
+    onShowQr: ((Request) -> Unit)?,
+    onCardClick: (Request) -> Unit,
+    widthClass: ScreenWidthClass,
+    selectedRequestId: String?,
+    selectedRequest: Request?,
+    onSelectRequest: (Request) -> Unit,
 ) {
-    Column(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Column(
-            modifier =
-                Modifier
-                    .widthIn(max = WideContentWidth)
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            SearchBar(
-                searchQuery = searchQuery,
-                onSearchQueryChange = onSearchQueryChange,
-                placeholder = "Search requests...",
-                modifier = Modifier.fillMaxWidth(),
-            )
-
-            RequestStatusFilterRow(
-                statusFilter = statusFilter,
-                onStatusFilterChange = onStatusFilterChange,
-            )
-
-            if (labOptions.isNotEmpty() || onShowMineChange != null) {
-                RequestLabFilterRow(
-                    labFilter = labFilter,
-                    onLabFilterChange = onLabFilterChange,
-                    labOptions = labOptions,
-                    showMine = showMine,
-                    onShowMineChange = onShowMineChange,
-                )
-            }
-        }
-
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+    if (widthClass == ScreenWidthClass.Expanded) {
+        RequestsMasterDetail(
+            requests = requests,
+            filteredRequests = filteredRequests,
+            isLoading = isLoading,
+            errorMessage = errorMessage,
+            statusFilter = statusFilter,
+            searchQuery = searchQuery,
+            isFaculty = isFaculty,
+            onRetry = onRetry,
+            onDeleteRequest = onDeleteRequest,
+            onApproveRequest = onApproveRequest,
+            onRejectRequest = onRejectRequest,
+            onFulfillRequest = onFulfillRequest,
+            onReturnRequest = onReturnRequest,
+            onRequestRenew = onRequestRenew,
+            onApproveRenew = onApproveRenew,
+            onShowQr = onShowQr,
+            onCardClick = onCardClick,
+            selectedRequestId = selectedRequestId,
+            selectedRequest = selectedRequest,
+            onSelectRequest = onSelectRequest,
+            modifier = Modifier.weight(1f),
+        )
+    } else {
+        RequestsContent(
+            modifier = Modifier.padding(),
+            isLoading = isLoading,
+            errorMessage = errorMessage,
+            requests = filteredRequests,
+            allRequests = requests,
+            statusFilter = statusFilter,
+            searchQuery = searchQuery.trim(),
+            onRetry = onRetry,
+            onDeleteRequest = onDeleteRequest,
+            onApproveRequest = onApproveRequest,
+            onRejectRequest = onRejectRequest,
+            onFulfillRequest = onFulfillRequest,
+            onReturnRequest = onReturnRequest,
+            onRequestRenew = onRequestRenew,
+            onApproveRenew = onApproveRenew,
+            onShowQr = onShowQr,
+            onCardClick = onCardClick,
+            isFaculty = isFaculty,
+            selectedRequestId = selectedRequestId,
+        )
     }
 }
 
@@ -748,38 +741,6 @@ private fun RequestsMasterDetail(
         }
     }
 }
-
-@Composable
-private fun RequestStatusFilterRow(
-    statusFilter: RequestStatus?,
-    onStatusFilterChange: (RequestStatus?) -> Unit,
-) {
-    LazyRow(
-        modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
-        contentPadding = PaddingValues(0.dp),
-        horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
-    ) {
-        items(REQUEST_STATUS_OPTIONS) { option ->
-            val isSelected = statusFilter == option
-            TextButton(
-                onClick = { onStatusFilterChange(option) },
-                modifier = Modifier.handCursor(),
-            ) {
-                Text(
-                    text = if (option != null) requestStatusDisplayLabel(option) else "All",
-                    color =
-                        if (isSelected) {
-                            MaterialTheme.colorScheme.primary
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        },
-                )
-            }
-        }
-    }
-}
-
-private val REQUEST_STATUS_OPTIONS: List<RequestStatus?> = listOf(null) + RequestStatus.entries
 
 private fun routeScannedRequestAction(
     request: Request,

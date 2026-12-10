@@ -26,13 +26,11 @@ import com.iiitnr.inventoryapp.ui.components.requests.requestStatusActionSnackba
 import com.iiitnr.inventoryapp.ui.components.requests.visibleRequestLabsForUser
 import com.iiitnr.inventoryapp.utils.toAppError
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
-import kotlin.time.Duration.Companion.milliseconds
 
 class RequestsViewModel(
     private val tokenManager: TokenManager,
@@ -41,6 +39,9 @@ class RequestsViewModel(
     private val componentApiService: ComponentApiService? = null,
     private val componentsCache: ComponentsCache? = null,
 ) : ViewModel() {
+    private val syncLoop =
+        RequestsSyncLoop(requestApiService) { refreshRequests(pollingMode = true) }
+
     var requests by mutableStateOf<List<Request>>(emptyList())
         private set
     var isLoading by mutableStateOf(true)
@@ -190,29 +191,7 @@ class RequestsViewModel(
         viewModelScope.launch {
             tokenManager.token.collectLatest { token ->
                 if (token == null) return@collectLatest
-                streamWithPollingFallback(token)
-            }
-        }
-    }
-
-    private suspend fun streamWithPollingFallback(token: String) {
-        var pollAttempts = 0
-        while (true) {
-            try {
-                requestApiService.streamRequestEvents(token).collect {
-                    pollAttempts = 0
-                    refreshRequests(pollingMode = true)
-                }
-                delay(SSE_RECONNECT_DELAY_MS.milliseconds)
-            } catch (e: Exception) {
-                if (e is CancellationException) throw e
-                while (pollAttempts < MAX_POLL_ATTEMPTS) {
-                    val backoff = POLL_BASE_DELAY_MS * (1L shl pollAttempts)
-                    delay(minOf(backoff, MAX_POLL_DELAY_MS).milliseconds)
-                    refreshRequests(pollingMode = true)
-                    pollAttempts++
-                }
-                pollAttempts = 0
+                syncLoop.run(token)
             }
         }
     }
@@ -367,13 +346,6 @@ class RequestsViewModel(
             return null
         }
         return request
-    }
-
-    private companion object {
-        const val MAX_POLL_ATTEMPTS = 6
-        const val POLL_BASE_DELAY_MS = 5_000L
-        const val MAX_POLL_DELAY_MS = 60_000L
-        const val SSE_RECONNECT_DELAY_MS = 3_000L
     }
 }
 
