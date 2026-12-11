@@ -4,6 +4,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -122,47 +123,68 @@ private fun AuditLogContent(
                 maxContentWidth = if (isExpanded) WideContentWidth else NarrowContentWidth,
             )
 
-            when {
-                viewModel.isLoading -> {
-                    LoadingIndicator()
-                }
-
-                viewModel.errorMessage != null -> {
-                    ErrorContent(
-                        errorMessage = viewModel.errorMessage.orEmpty(),
-                        onRetry = { viewModel.loadLogs() },
-                    )
-                }
-
-                viewModel.logs.isEmpty() -> {
-                    EmptyState(message = "No audit logs found")
-                }
-
-                isExpanded -> {
-                    AuditLogMasterDetail(
-                        logs = viewModel.logs,
-                        selectedEntry = selectedEntry,
-                        onEntryClick = { selectedEntry = it },
-                        modifier = Modifier.weight(1f),
-                    )
-                    AuditLogPager(viewModel = viewModel, maxContentWidth = WideContentWidth)
-                }
-
-                else -> {
-                    AuditLogList(
-                        logs = viewModel.logs,
-                        onEntryClick = { selectedEntry = it },
-                        modifier = Modifier.weight(1f),
-                    )
-                    AuditLogPager(viewModel = viewModel, maxContentWidth = NarrowContentWidth)
-                }
-            }
+            AuditLogBody(
+                viewModel = viewModel,
+                isExpanded = isExpanded,
+                selectedEntry = selectedEntry,
+                onSelect = { selectedEntry = it },
+            )
         }
     }
 
     if (!isExpanded) {
         selectedEntry?.let { entry ->
             AuditDetailDialog(entry = entry, onDismiss = { selectedEntry = null })
+        }
+    }
+}
+
+@Composable
+private fun ColumnScope.AuditLogBody(
+    viewModel: AuditLogViewModel,
+    isExpanded: Boolean,
+    selectedEntry: AuditLogEntry?,
+    onSelect: (AuditLogEntry) -> Unit,
+) {
+    when {
+        viewModel.isLoading -> {
+            LoadingIndicator()
+        }
+
+        viewModel.errorMessage != null -> {
+            ErrorContent(
+                errorMessage = viewModel.errorMessage.orEmpty(),
+                onRetry = { viewModel.loadLogs() },
+            )
+        }
+
+        viewModel.logs.isEmpty() -> {
+            Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
+                EmptyState(message = "No audit logs found")
+            }
+            AuditLogPager(
+                viewModel = viewModel,
+                maxContentWidth = if (isExpanded) WideContentWidth else NarrowContentWidth,
+            )
+        }
+
+        isExpanded -> {
+            AuditLogMasterDetail(
+                logs = viewModel.logs,
+                selectedEntry = selectedEntry,
+                onEntryClick = onSelect,
+                modifier = Modifier.weight(1f),
+            )
+            AuditLogPager(viewModel = viewModel, maxContentWidth = WideContentWidth)
+        }
+
+        else -> {
+            AuditLogList(
+                logs = viewModel.logs,
+                onEntryClick = onSelect,
+                modifier = Modifier.weight(1f),
+            )
+            AuditLogPager(viewModel = viewModel, maxContentWidth = NarrowContentWidth)
         }
     }
 }

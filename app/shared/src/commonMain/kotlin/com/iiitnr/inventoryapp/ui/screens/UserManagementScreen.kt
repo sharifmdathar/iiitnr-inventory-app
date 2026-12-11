@@ -142,12 +142,21 @@ fun UserManagementScreen(
                 }
 
                 users.isEmpty() -> {
-                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
                         Text(
                             "No users found",
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
+
+                    PaginationBar(
+                        currentOffset = currentOffset,
+                        pageSize = pageSize,
+                        totalCount = totalCount,
+                        onPrevious = { viewModel.onPreviousPage() },
+                        onNext = { viewModel.onNextPage() },
+                        maxContentWidth = NarrowContentWidth,
+                    )
                 }
 
                 else -> {
