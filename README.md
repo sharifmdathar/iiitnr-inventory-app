@@ -1,4 +1,7 @@
-# 🎓 IIITNR Inventory App
+<h1 align="center">
+  <img src="app/desktop/icon.png" alt="IIITNR Inventory App icon" width="120"><br>
+  IIITNR Inventory App
+</h1>
 
 [![Release](https://img.shields.io/github/v/release/sharifmdathar/iiitnr-inventory-app?label=Release&style=for-the-badge)](https://github.com/sharifmdathar/iiitnr-inventory-app/releases)
 [![Downloads](https://img.shields.io/github/downloads/sharifmdathar/iiitnr-inventory-app/total.svg?style=for-the-badge)](https://github.com/sharifmdathar/iiitnr-inventory-app/releases)
@@ -25,6 +28,24 @@ PostgreSQL** backend.
 
 ---
 
+## 📸 Screenshots
+
+<table>
+  <tr>
+    <td align="center"><img src="docs/screenshots/requests-filters.png" alt="Requests screen with the Completed filter open"><br><sub>Requests, with an All toggle in every filter</sub></td>
+    <td align="center"><img src="docs/screenshots/return-dialog.png" alt="Return Items dialog"><br><sub>Return Items: Returned, Consumed or Lost per item</sub></td>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/screenshots/request-details.png" alt="Request details table"><br><sub>Request details with returned, consumed and lost counts</sub></td>
+    <td align="center"><img src="docs/screenshots/request-details-dark.png" alt="Request details in dark mode"><br><sub>The same screen in dark mode</sub></td>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/screenshots/components-filter.png" alt="Component catalog with the Category filter open"><br><sub>Component catalog with the Category filter</sub></td>
+    <td align="center"><img src="docs/screenshots/components-mobile.png" alt="Component catalog on a phone" width="240"><br><sub>The same catalog on a phone</sub></td>
+  </tr>
+</table>
+
+---
 ## 📥 Download App
 
 Get the latest version of the IIITNR Inventory App for your device:
@@ -46,6 +67,7 @@ For all other versions and full release history, visit the [GitHub Releases](htt
 
 ## 📌 Table of Contents
 
+- [📸 Screenshots](#-screenshots)
 - [✨ Key Features](#-key-features)
 - [🏗️ System Architecture](#️-system-architecture)
 - [🛠️ Tech Stack & Dependencies](#️-tech-stack--dependencies)
@@ -87,6 +109,7 @@ For all other versions and full release history, visit the [GitHub Releases](htt
 - **Request Renewals:** Students can submit renewal requests with a detailed reason, allowing nominating faculty or admins/LAs to extend the due date by another 30 days.
 - **Automatic Stock Restocking:** Returning components automatically increments `availableQuantity` on the backend, checking against `totalQuantity`.
 - **Partial Issue & Return:** Admins/LAs can issue/return specific quantities per item when stock is limited or partial returns occur. Requests track `fulfilledQuantity` per item with `PARTIALLY_ISSUED` and `PARTIALLY_RETURNED` statuses, enabling multi-step fulfillment and granular inventory control.
+- **Return Outcomes:** When returning, admins and LAs mark each item as `RETURNED`, `CONSUMED` or `LOST`. Only returned units go back into stock; consumed and lost units are recorded against the request and removed from `totalQuantity`. This is tracking only, with no fines attached.
 - **Expiry Write-Off:** Items that are still outstanding when a request expires are written off the component stock in the same transaction, and the adjustment is recorded in the audit log.
 - **Notifications:** Every request event (submission, approval, issue, return, expiry, renewal) raises an in-app notification for the student, the faculty supervisor and the lab staff.
 - **Email Reminders:** An optional SMTP integration emails the student a reminder 7 days before the return due date, chases the nominating faculty member when a renewal request goes unanswered, notifies the lab when a request expires and stock is written off, and reports the late-return charge on a day 1/3/7/14/30 ladder.
@@ -102,6 +125,9 @@ For all other versions and full release history, visit the [GitHub Releases](htt
 ---
 
 ## 🏗️ System Architecture
+
+<details>
+<summary>Show the architecture diagram</summary>
 
 The application is structured into a modern decoupled architecture. The frontend application shares Core logic, models, and network API layer across all targets (Desktop, Android, and iOS) via Kotlin Multiplatform, and connects over HTTP/JSON with the Fastify/PostgreSQL backend server.
 
@@ -152,9 +178,14 @@ graph TD
 
 ```
 
+</details>
+
 ---
 
 ## 🗄️ Database Schema & Entities
+
+<details>
+<summary>Show the schema and entities</summary>
 
 <!-- BEGIN GENERATED: schema-relations -->
 ```mermaid
@@ -178,6 +209,8 @@ Regenerate both after changing the schema:
 just gen-schema
 ```
 
+</details>
+
 ---
 
 ## 🔄 Issue & Return Request Lifecycle
@@ -194,6 +227,9 @@ expiry and renewal reminders are in
 ---
 
 ## 🛠️ Tech Stack & Dependencies
+
+<details>
+<summary>Show the full tech stack</summary>
 
 ### Backend Engine (`/backend`)
 *   **Runtime:** [Bun Runtime](https://bun.sh/) (Extremely fast JavaScript/TypeScript runtime)
@@ -220,6 +256,8 @@ expiry and renewal reminders are in
 *   **Request Draft:** A `DraftCache` keeps the request a student is putting together — items, quantities, project title and supervisor — in the local SQLDelight database, so it survives a restart or a killed app. Drafts are stored per user and clamped to the stock that is available when they are restored.
 *   **Token Store:** `TokenManager` for persistent JWT handling.
 *   **Static Code Analysis:** Kotlin `detekt` static analyzer & `ktlint` formatter checks.
+
+</details>
 
 ---
 
@@ -332,6 +370,9 @@ cd app
 
 ## 🧰 Justfile Task Runner Cheatsheet
 
+<details>
+<summary>Show the Justfile cheatsheet</summary>
+
 If you have `just` runner installed, you can use the following shortcuts from the **root** of the repository. Run `just` on its own for an interactive chooser, or `just --list` to see every available recipe.
 
 **Local development & quality**
@@ -376,6 +417,8 @@ If you have `just` runner installed, you can use the following shortcuts from th
 | `just release <version>` | Pushes to `main` and creates a GitHub release with generated notes |
 | `just push` | Runs `just check`, then pushes to the remote |
 
+</details>
+
 ---
 
 ## 📚 Further Documentation
@@ -387,6 +430,7 @@ If you have `just` runner installed, you can use the following shortcuts from th
 | [docs/deployment.md](docs/deployment.md) | Production topology, environment variables and the deploy procedure |
 | [docs/troubleshooting.md](docs/troubleshooting.md) | Common failures and how to fix them |
 | [docs/ui-conventions.md](docs/ui-conventions.md) | Compose width caps, bars, cards, theming and control conventions |
+| [docs/ui-guidelines.md](docs/ui-guidelines.md) | Filter, dialog, quantity and status-copy rules for the shared UI |
 | [CHANGELOG.md](CHANGELOG.md) | User-facing release notes — edit the root file; the app copy is generated |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | Workflow, quality gates, commit and review conventions |
 
