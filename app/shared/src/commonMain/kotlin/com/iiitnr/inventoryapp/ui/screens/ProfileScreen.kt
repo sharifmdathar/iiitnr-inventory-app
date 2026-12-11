@@ -160,7 +160,7 @@ private fun LogoutConfirmDialog(
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Log out") },
+        title = { Text("Log Out") },
         text = { Text("Are you sure you want to log out? You will need to sign in again.") },
         confirmButton = {
             TextButton(onClick = onConfirm) {

@@ -103,6 +103,7 @@ fun FulfillByIdDialog(
         confirmButton = {
             TextButton(
                 onClick = onConfirm,
+                enabled = requestIdInput.isNotBlank(),
             ) {
                 Text(confirmButtonLabel, color = MaterialTheme.colorScheme.primary)
             }

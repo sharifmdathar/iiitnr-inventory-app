@@ -45,7 +45,7 @@ fun MergeRequestChoiceDialog(
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Merge into a pending request?") },
+        title = { Text("Merge Into a Pending Request?") },
         text = {
             Column(
                 modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),

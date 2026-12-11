@@ -23,7 +23,7 @@ fun RejectReasonDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Reject approved request") },
+        title = { Text("Reject Approved Request") },
         text = {
             OutlinedTextField(
                 value = reason,

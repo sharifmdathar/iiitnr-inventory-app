@@ -181,7 +181,7 @@ private fun filterDotColor(option: RequestFilterOption): Color {
     return when (option) {
         RequestFilterOption.PENDING -> colors.warning
         RequestFilterOption.APPROVED -> colors.info
-        RequestFilterOption.REJECTED -> colors.danger
+        RequestFilterOption.REJECTED -> MaterialTheme.colorScheme.error
         RequestFilterOption.ISSUED -> colors.success
         RequestFilterOption.PARTIALLY_ISSUED -> colors.actionCyan
         RequestFilterOption.RENEWED -> colors.actionPurple

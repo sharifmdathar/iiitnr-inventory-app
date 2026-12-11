@@ -50,7 +50,7 @@ fun RejectPaymentSheet(
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Reject payment") },
+        title = { Text("Reject Payment") },
         text = {
             Column(
                 modifier =

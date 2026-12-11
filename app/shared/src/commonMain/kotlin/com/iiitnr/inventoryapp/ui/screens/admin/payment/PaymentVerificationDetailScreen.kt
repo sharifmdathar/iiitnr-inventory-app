@@ -287,7 +287,7 @@ private fun VerifyConfirmDialog(
     val studentLabel = detail.student.name?.takeIf { it.isNotBlank() } ?: detail.student.email
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Verify this payment?") },
+        title = { Text("Verify This Payment?") },
         text = {
             Text(
                 "This will settle ${detail.allocations.size} fine" +

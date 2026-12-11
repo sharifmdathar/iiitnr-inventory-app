@@ -23,7 +23,7 @@ fun RenewReasonDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Request renewal") },
+        title = { Text("Request Renewal") },
         text = {
             OutlinedTextField(
                 value = reason,

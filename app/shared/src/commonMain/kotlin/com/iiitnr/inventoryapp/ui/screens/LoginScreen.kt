@@ -265,7 +265,7 @@ private fun LabPickerDialog(
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Choose your lab") },
+        title = { Text("Choose Your Lab") },
         text = {
             Column {
                 Text(

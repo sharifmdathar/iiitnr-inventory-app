@@ -429,7 +429,7 @@ private fun RequestsDialogs(
     if (pendingDeleteRequestId != null) {
         AlertDialog(
             onDismissRequest = onDismissDelete,
-            title = { Text("Retract request?") },
+            title = { Text("Retract Request?") },
             text = { Text("This will delete the request permanently") },
             confirmButton = {
                 TextButton(

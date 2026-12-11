@@ -123,7 +123,7 @@ private fun CancelAndPayUpiConfirmDialog(
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Pay by UPI instead?") },
+        title = { Text("Pay by UPI Instead?") },
         text = {
             Text("This cancels your cash request and opens your UPI app.")
         },
@@ -154,7 +154,7 @@ internal fun CancelCashRequestConfirmDialog(
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Cancel cash request?") },
+        title = { Text("Cancel Cash Request?") },
         text = {
             Text("Cancel this cash payment request? The LA will no longer expect cash for these fines.")
         },
