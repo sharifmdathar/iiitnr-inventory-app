@@ -43,7 +43,7 @@ import com.iiitnr.inventoryapp.ui.theme.inventoryColors
 private val FilterButtonPadding = PaddingValues(horizontal = 6.dp)
 
 // Lines the first label up with the search bar's left edge.
-private val FirstFilterButtonPadding = PaddingValues(start = 0.dp, end = 6.dp)
+internal val FirstFilterButtonPadding = PaddingValues(start = 0.dp, end = 6.dp)
 
 /**
  * One multi-select dropdown per status group on a single, start-aligned line. The selected count

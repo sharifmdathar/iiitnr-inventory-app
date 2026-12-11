@@ -33,6 +33,7 @@ import com.iiitnr.inventoryapp.ui.components.common.handCursor
 import com.iiitnr.inventoryapp.ui.components.common.toggleGroup
 import com.iiitnr.inventoryapp.ui.components.requests.FilterCheckToggle
 import com.iiitnr.inventoryapp.ui.components.requests.FilterIndicator
+import com.iiitnr.inventoryapp.ui.components.requests.FirstFilterButtonPadding
 import com.iiitnr.inventoryapp.ui.components.requests.LabFilterDropdown
 
 @Composable
@@ -90,7 +91,7 @@ private fun CategoryFilterDropdown(
     Box {
         TextButton(
             onClick = { expanded = true },
-            contentPadding = PaddingValues(horizontal = 6.dp),
+            contentPadding = FirstFilterButtonPadding,
             modifier = Modifier.handCursor(),
         ) {
             Text(
