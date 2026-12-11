@@ -20,7 +20,7 @@ preserved; grouping the file the same way just makes it easier to read.
 -->
 # Changelog
 
-## Unreleased
+## 1.19.1
 - new: When returning items, admins and lab assistants can now mark each item as Returned, Consumed or Lost. Consumed and lost units are recorded against the request and removed from total stock
 - new: Every filter dropdown (Requests, Issued, Completed, Labs and Category) now starts with an "All" checkbox that selects or clears that whole dropdown at once
 - new: The Completed filter can now pick Settled and Fine Due, so every badge on an ended request can be filtered on its own
