@@ -55,7 +55,11 @@ async function expireSingleRequest(requestId: string, nowIso: string): Promise<b
       .for('update');
 
     const heldQuantity = (item: (typeof items)[number]) =>
-      (item.fulfilledQuantity ?? 0) - (item.returnedQuantity ?? 0) - (item.writtenOffQuantity ?? 0);
+      (item.fulfilledQuantity ?? 0) -
+      (item.returnedQuantity ?? 0) -
+      (item.consumedQuantity ?? 0) -
+      (item.lostQuantity ?? 0) -
+      (item.writtenOffQuantity ?? 0);
 
     const lockedComponents = await lockComponentsOrdered(
       tx,
