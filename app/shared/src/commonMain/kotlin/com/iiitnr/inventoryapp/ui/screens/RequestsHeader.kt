@@ -12,11 +12,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.iiitnr.inventoryapp.data.models.ComponentLocation
-import com.iiitnr.inventoryapp.data.models.RequestStatus
 import com.iiitnr.inventoryapp.ui.components.common.SearchBar
 import com.iiitnr.inventoryapp.ui.components.common.WideContentWidth
 import com.iiitnr.inventoryapp.ui.components.requests.FilterCheckToggle
 import com.iiitnr.inventoryapp.ui.components.requests.LabFilterDropdown
+import com.iiitnr.inventoryapp.ui.components.requests.RequestFilterOption
 import com.iiitnr.inventoryapp.ui.components.requests.RequestStatusFilterRow
 
 /** Search + status filters, centred and capped above a divider. */
@@ -24,8 +24,8 @@ import com.iiitnr.inventoryapp.ui.components.requests.RequestStatusFilterRow
 internal fun RequestsHeader(
     searchQuery: String,
     onSearchQueryChange: (String) -> Unit,
-    statusFilter: Set<RequestStatus>,
-    onStatusFilterChange: (Set<RequestStatus>) -> Unit,
+    statusFilter: Set<RequestFilterOption>,
+    onStatusFilterChange: (Set<RequestFilterOption>) -> Unit,
     labFilter: Set<ComponentLocation> = emptySet(),
     onLabFilterChange: (Set<ComponentLocation>) -> Unit = {},
     labOptions: List<ComponentLocation> = emptyList(),

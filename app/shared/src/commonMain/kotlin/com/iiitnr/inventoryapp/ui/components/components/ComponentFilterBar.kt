@@ -27,7 +27,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.iiitnr.inventoryapp.data.models.ComponentCategory
 import com.iiitnr.inventoryapp.data.models.ComponentLocation
+import com.iiitnr.inventoryapp.ui.components.common.SelectAllDropdownItem
+import com.iiitnr.inventoryapp.ui.components.common.groupToggleState
 import com.iiitnr.inventoryapp.ui.components.common.handCursor
+import com.iiitnr.inventoryapp.ui.components.common.toggleGroup
 import com.iiitnr.inventoryapp.ui.components.requests.FilterCheckToggle
 import com.iiitnr.inventoryapp.ui.components.requests.FilterIndicator
 import com.iiitnr.inventoryapp.ui.components.requests.LabFilterDropdown
@@ -110,6 +113,12 @@ private fun CategoryFilterDropdown(
             onDismissRequest = { expanded = false },
             modifier = Modifier.widthIn(min = 200.dp),
         ) {
+            if (ComponentCategory.labels.isNotEmpty()) {
+                SelectAllDropdownItem(
+                    state = groupToggleState(ComponentCategory.labels, selected),
+                    onClick = { onSelectedChange(toggleGroup(ComponentCategory.labels, selected)) },
+                )
+            }
             ComponentCategory.labels.forEach { label ->
                 val checked = label in selected
                 DropdownMenuItem(

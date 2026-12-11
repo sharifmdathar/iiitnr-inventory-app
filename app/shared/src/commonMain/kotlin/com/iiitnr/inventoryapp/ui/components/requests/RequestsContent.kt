@@ -5,31 +5,25 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import com.iiitnr.inventoryapp.data.models.Request
-import com.iiitnr.inventoryapp.data.models.RequestStatus
 import com.iiitnr.inventoryapp.ui.components.common.EmptyState
 import com.iiitnr.inventoryapp.ui.components.common.ErrorContent
 import com.iiitnr.inventoryapp.ui.components.common.LoadingIndicator
 
 private fun filteredEmptyMessage(
-    statusFilter: Set<RequestStatus>,
+    statusFilter: Set<RequestFilterOption>,
     searchQuery: String,
 ): String? {
     if (searchQuery.isNotBlank()) {
         return "No requests match your search"
     }
 
-    return when (statusFilter.singleOrNull()) {
-        null -> if (statusFilter.isEmpty()) null else "No requests match the selected statuses"
-        RequestStatus.PENDING -> "No pending requests"
-        RequestStatus.APPROVED -> "No approved requests"
-        RequestStatus.REJECTED -> "No rejected requests"
-        RequestStatus.ISSUED -> "No issued requests"
-        RequestStatus.PARTIALLY_ISSUED -> "No partially issued requests"
-        RequestStatus.REQUESTED_RENEW -> "No renewal requests"
-        RequestStatus.PARTIALLY_RETURNED -> "No partially returned requests"
-        RequestStatus.RENEWED -> "No renewed requests"
-        RequestStatus.RETURNED -> "No returned requests"
-        RequestStatus.EXPIRED -> "No expired requests"
+    val option = statusFilter.singleOrNull()
+    return when {
+        statusFilter.isEmpty() -> null
+        option == null -> "No requests match the selected statuses"
+        option == RequestFilterOption.REQUESTED_RENEW -> "No renewal requests"
+        option == RequestFilterOption.FINE_DUE -> "No requests with a fine due"
+        else -> "No ${option.label.lowercase()} requests"
     }
 }
 
@@ -40,7 +34,7 @@ fun RequestsContent(
     errorMessage: String?,
     requests: List<Request>,
     allRequests: List<Request> = requests,
-    statusFilter: Set<RequestStatus> = emptySet(),
+    statusFilter: Set<RequestFilterOption> = emptySet(),
     searchQuery: String = "",
     onRetry: () -> Unit,
     onDeleteRequest: ((String) -> Unit)? = null,

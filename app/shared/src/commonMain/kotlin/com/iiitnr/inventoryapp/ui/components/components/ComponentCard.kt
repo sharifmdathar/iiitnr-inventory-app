@@ -16,13 +16,11 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.PlaylistAdd
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.Memory
-import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Sensors
 import androidx.compose.material.icons.filled.SettingsInputComponent
 import androidx.compose.material3.Card
@@ -50,6 +48,7 @@ import coil3.compose.AsyncImage
 import coil3.compose.SubcomposeAsyncImage
 import com.iiitnr.inventoryapp.data.models.Component
 import com.iiitnr.inventoryapp.ui.components.common.InfoChip
+import com.iiitnr.inventoryapp.ui.components.common.QuantityStepper
 import com.iiitnr.inventoryapp.ui.components.common.TooltipIconButton
 import com.iiitnr.inventoryapp.ui.components.common.handCursor
 import com.iiitnr.inventoryapp.ui.theme.inventoryColors
@@ -243,45 +242,10 @@ private fun ComponentCardActions(
                 onClick = { onAddToCart?.invoke() },
             )
         } else {
-            CartQuantityStepper(
-                cartQuantity = cartQuantity,
-                availableQuantity = component.availableQuantity,
-                onUpdateCartQuantity = onUpdateCartQuantity,
-            )
-        }
-    }
-}
-
-@Composable
-private fun CartQuantityStepper(
-    cartQuantity: Int,
-    availableQuantity: Int,
-    onUpdateCartQuantity: ((Int) -> Unit)?,
-) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        TooltipIconButton(
-            tooltip = "Decrease quantity",
-            onClick = { onUpdateCartQuantity?.invoke(-1) },
-        ) {
-            Icon(
-                Icons.Default.Remove,
-                contentDescription = "Decrease quantity",
-            )
-        }
-        Text(
-            text = cartQuantity.toString(),
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.primary,
-        )
-        TooltipIconButton(
-            tooltip = "Increase quantity",
-            onClick = { onUpdateCartQuantity?.invoke(1) },
-            enabled = cartQuantity < availableQuantity,
-        ) {
-            Icon(
-                Icons.Default.Add,
-                contentDescription = "Increase quantity",
+            QuantityStepper(
+                value = cartQuantity,
+                maxValue = component.availableQuantity,
+                onValueChange = { onUpdateCartQuantity?.invoke(it - cartQuantity) },
             )
         }
     }

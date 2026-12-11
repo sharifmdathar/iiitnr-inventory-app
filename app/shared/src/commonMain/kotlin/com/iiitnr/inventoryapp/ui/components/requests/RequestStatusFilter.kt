@@ -34,10 +34,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
-import com.iiitnr.inventoryapp.data.models.RequestStatus
+import com.iiitnr.inventoryapp.ui.components.common.SelectAllDropdownItem
+import com.iiitnr.inventoryapp.ui.components.common.groupToggleState
 import com.iiitnr.inventoryapp.ui.components.common.handCursor
+import com.iiitnr.inventoryapp.ui.components.common.toggleGroup
 import com.iiitnr.inventoryapp.ui.theme.inventoryColors
-import com.iiitnr.inventoryapp.utils.requestStatusDisplayLabel
 
 private val FilterButtonPadding = PaddingValues(horizontal = 6.dp)
 
@@ -51,8 +52,8 @@ private val FirstFilterButtonPadding = PaddingValues(start = 0.dp, end = 6.dp)
  */
 @Composable
 fun RequestStatusFilterRow(
-    statusFilter: Set<RequestStatus>,
-    onStatusFilterChange: (Set<RequestStatus>) -> Unit,
+    statusFilter: Set<RequestFilterOption>,
+    onStatusFilterChange: (Set<RequestFilterOption>) -> Unit,
     extraFilterActive: Boolean = false,
     onClearExtraFilters: () -> Unit = {},
     trailingFilters: @Composable RowScope.() -> Unit = {},
@@ -117,12 +118,12 @@ internal fun FilterIndicator(count: Int) {
 @Composable
 private fun StatusGroupDropdown(
     group: RequestStatusGroup,
-    statusFilter: Set<RequestStatus>,
-    onStatusFilterChange: (Set<RequestStatus>) -> Unit,
+    statusFilter: Set<RequestFilterOption>,
+    onStatusFilterChange: (Set<RequestFilterOption>) -> Unit,
     contentPadding: PaddingValues,
 ) {
     var expanded by remember { mutableStateOf(false) }
-    val selectedCount = group.statuses.count { it in statusFilter }
+    val selectedCount = group.options.count { it in statusFilter }
 
     Box {
         TextButton(
@@ -150,14 +151,18 @@ private fun StatusGroupDropdown(
             onDismissRequest = { expanded = false },
             modifier = Modifier.widthIn(min = 200.dp),
         ) {
-            group.statuses.forEach { status ->
+            SelectAllDropdownItem(
+                state = groupToggleState(group.options, statusFilter),
+                onClick = { onStatusFilterChange(toggleGroup(group.options, statusFilter)) },
+            )
+            group.options.forEach { status ->
                 val checked = status in statusFilter
                 DropdownMenuItem(
                     text = {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Box(Modifier.size(10.dp).background(filterDotColor(status), CircleShape))
                             Spacer(Modifier.width(8.dp))
-                            Text(requestStatusDisplayLabel(status))
+                            Text(status.label)
                         }
                     },
                     leadingIcon = { Checkbox(checked = checked, onCheckedChange = null) },
@@ -169,20 +174,22 @@ private fun StatusGroupDropdown(
     }
 }
 
-/** Distinct dot per status inside a group, so options are easy to tell apart in the menu. */
+/** Distinct dot per option inside a group, so options are easy to tell apart in the menu. */
 @Composable
-private fun filterDotColor(status: RequestStatus): Color {
+private fun filterDotColor(option: RequestFilterOption): Color {
     val colors = MaterialTheme.inventoryColors
-    return when (status) {
-        RequestStatus.PENDING -> colors.warning
-        RequestStatus.APPROVED -> colors.info
-        RequestStatus.REJECTED -> colors.danger
-        RequestStatus.ISSUED -> colors.success
-        RequestStatus.PARTIALLY_ISSUED -> colors.actionCyan
-        RequestStatus.RENEWED -> colors.actionPurple
-        RequestStatus.REQUESTED_RENEW -> colors.warning
-        RequestStatus.PARTIALLY_RETURNED -> colors.pending
-        RequestStatus.RETURNED -> colors.neutral
-        RequestStatus.EXPIRED -> colors.danger
+    return when (option) {
+        RequestFilterOption.PENDING -> colors.warning
+        RequestFilterOption.APPROVED -> colors.info
+        RequestFilterOption.REJECTED -> colors.danger
+        RequestFilterOption.ISSUED -> colors.success
+        RequestFilterOption.PARTIALLY_ISSUED -> colors.actionCyan
+        RequestFilterOption.RENEWED -> colors.actionPurple
+        RequestFilterOption.REQUESTED_RENEW -> colors.warning
+        RequestFilterOption.PARTIALLY_RETURNED -> colors.pending
+        RequestFilterOption.RETURNED -> colors.neutral
+        RequestFilterOption.EXPIRED -> colors.danger
+        RequestFilterOption.SETTLED -> colors.neutral
+        RequestFilterOption.FINE_DUE -> colors.warning
     }
 }

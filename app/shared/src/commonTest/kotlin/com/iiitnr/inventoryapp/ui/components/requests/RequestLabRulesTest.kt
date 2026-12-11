@@ -96,7 +96,7 @@ class RequestLabRulesTest {
                 request("r3", "IoT_Lab", RequestStatus.RETURNED),
                 request("r4", "Robo_Lab", RequestStatus.PENDING),
             )
-        val pendingOrApproved = setOf(RequestStatus.PENDING, RequestStatus.APPROVED)
+        val pendingOrApproved = setOf(RequestFilterOption.PENDING, RequestFilterOption.APPROVED)
 
         assertEquals(
             listOf("r1", "r2", "r4"),
