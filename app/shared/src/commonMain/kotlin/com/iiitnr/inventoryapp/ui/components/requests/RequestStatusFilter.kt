@@ -18,6 +18,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -98,7 +99,10 @@ fun RequestStatusFilterRow(
 
 /** Chevron when nothing is selected, otherwise the count in a square of the same size. */
 @Composable
-internal fun FilterIndicator(count: Int) {
+internal fun FilterIndicator(
+    count: Int,
+    expanded: Boolean = false,
+) {
     if (count > 0) {
         Box(
             modifier = Modifier.size(18.dp).background(MaterialTheme.colorScheme.primary, RoundedCornerShape(4.dp)),
@@ -111,7 +115,11 @@ internal fun FilterIndicator(count: Int) {
             )
         }
     } else {
-        Icon(Icons.Filled.KeyboardArrowDown, contentDescription = null, modifier = Modifier.size(18.dp))
+        Icon(
+            imageVector = if (expanded) Icons.Filled.KeyboardArrowUp else Icons.Filled.KeyboardArrowDown,
+            contentDescription = null,
+            modifier = Modifier.size(18.dp),
+        )
     }
 }
 
@@ -144,7 +152,7 @@ private fun StatusGroupDropdown(
                     },
             )
             Spacer(Modifier.width(2.dp))
-            FilterIndicator(selectedCount)
+            FilterIndicator(selectedCount, expanded)
         }
         DropdownMenu(
             expanded = expanded,

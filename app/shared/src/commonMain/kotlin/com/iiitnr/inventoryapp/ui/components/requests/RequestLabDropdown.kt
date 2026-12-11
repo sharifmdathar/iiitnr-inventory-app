@@ -54,7 +54,7 @@ internal fun LabFilterDropdown(
                     },
             )
             Spacer(Modifier.width(2.dp))
-            FilterIndicator(labFilter.size)
+            FilterIndicator(labFilter.size, expanded)
         }
         DropdownMenu(
             expanded = expanded,

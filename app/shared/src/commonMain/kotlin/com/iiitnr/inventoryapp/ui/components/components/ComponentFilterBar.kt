@@ -107,7 +107,7 @@ private fun CategoryFilterDropdown(
                     },
             )
             Spacer(Modifier.width(2.dp))
-            FilterIndicator(selected.size)
+            FilterIndicator(selected.size, expanded)
         }
         DropdownMenu(
             expanded = expanded,
