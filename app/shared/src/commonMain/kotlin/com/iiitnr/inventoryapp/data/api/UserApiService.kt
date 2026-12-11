@@ -4,6 +4,7 @@ import com.iiitnr.inventoryapp.data.models.UpdateUserRequest
 import com.iiitnr.inventoryapp.data.models.User
 import com.iiitnr.inventoryapp.data.models.UserPagination
 import com.iiitnr.inventoryapp.data.models.UserResponse
+import com.iiitnr.inventoryapp.data.models.UserRole
 import com.iiitnr.inventoryapp.data.models.UsersResponse
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
@@ -24,6 +25,7 @@ class UserApiService(
         limit: Int = 50,
         offset: Int = 0,
         search: String? = null,
+        role: UserRole? = null,
     ): UsersResponse {
         val response =
             client.get("$baseUrl/admin/users") {
@@ -31,6 +33,7 @@ class UserApiService(
                 parameter("limit", limit)
                 parameter("offset", offset)
                 if (!search.isNullOrBlank()) parameter("search", search)
+                if (role != null) parameter("role", role.name)
             }
         if (response.status == HttpStatusCode.NoContent) {
             return UsersResponse(

@@ -28,6 +28,7 @@ interface UserQueryParams {
   limit?: string;
   offset?: string;
   search?: string;
+  role?: string;
 }
 
 interface UpdateUserBody {
@@ -155,8 +156,17 @@ async function handleGetUsers(
   const limit = Math.min(parseIntParam(query.limit, 50, 1), 200);
   const offset = parseIntParam(query.offset, 0, 0);
   const search = query.search?.trim();
+  const role = query.role?.trim();
+
+  if (role && !userRoleValues.includes(role as UserRoleValue)) {
+    return reply.code(400).send({ error: 'invalid role' });
+  }
 
   const conditions: SQL[] = [];
+
+  if (role) {
+    conditions.push(eq(user.role, role as UserRoleValue));
+  }
 
   if (search) {
     const searchPattern = `%${search}%`;

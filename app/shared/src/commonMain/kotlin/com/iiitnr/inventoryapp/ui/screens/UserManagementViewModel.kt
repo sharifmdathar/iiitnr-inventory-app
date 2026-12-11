@@ -12,6 +12,7 @@ import com.iiitnr.inventoryapp.data.models.UserRole
 import com.iiitnr.inventoryapp.data.storage.TokenManager
 import com.iiitnr.inventoryapp.utils.toAppError
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -30,79 +31,97 @@ class UserManagementViewModel(
     var totalCount by mutableStateOf(0)
         private set
     var currentOffset by mutableStateOf(0)
+        private set
     var searchQuery by mutableStateOf("")
+        private set
 
-    /** `null` means "All roles". */
+    /** `null` means "All roles". Applied by the server, like the audit log action filter. */
     var roleFilter by mutableStateOf<UserRole?>(null)
         private set
 
-    /**
-     * The loaded page narrowed by [roleFilter]. The users endpoint has no role
-     * query parameter, so the role filter is applied to the fetched page.
-     */
-    val filteredUsers: List<User>
-        get() =
-            roleFilter?.let { role ->
-                users.filter { it.role == role }
-            } ?: users
-
     val pageSize = 50
+
+    private var searchJob: Job? = null
+    private var loadJob: Job? = null
+    private var latestRequestId = 0
 
     init {
         loadUsers()
     }
 
+    /**
+     * Loads the page for the current search, role and offset. A newer call
+     * cancels the previous one, and [latestRequestId] guarantees an older
+     * response can never overwrite a newer one.
+     */
     fun loadUsers() {
-        viewModelScope.launch {
-            if (users.isEmpty()) {
-                isLoading = true
-            }
-            errorMessage = null
-            try {
-                val token = tokenManager.token.first()
-                if (token != null) {
-                    val response =
-                        userApiService.getUsers(
-                            token = token,
-                            limit = pageSize,
-                            offset = currentOffset,
-                            search = searchQuery.trim().ifBlank { null },
-                        )
-                    users = response.users
-                    totalCount = response.pagination.total
-                    errorMessage = null
-                }
-            } catch (e: Exception) {
-                if (e is CancellationException) throw e
-                val errorMsg = e.toAppError().message
+        loadJob?.cancel()
+        val requestId = ++latestRequestId
+        loadJob =
+            viewModelScope.launch {
                 if (users.isEmpty()) {
-                    errorMessage = errorMsg
+                    isLoading = true
                 }
-            } finally {
-                isLoading = false
+                errorMessage = null
+                try {
+                    fetchPage(requestId)
+                } catch (e: Exception) {
+                    if (e is CancellationException) throw e
+                    val errorMsg = e.toAppError().message
+                    if (requestId == latestRequestId && users.isEmpty()) {
+                        errorMessage = errorMsg
+                    }
+                } finally {
+                    if (requestId == latestRequestId) {
+                        isLoading = false
+                    }
+                }
             }
-        }
+    }
+
+    private suspend fun fetchPage(requestId: Int) {
+        val token = tokenManager.token.first() ?: return
+        val response =
+            userApiService.getUsers(
+                token = token,
+                limit = pageSize,
+                offset = currentOffset,
+                search = searchQuery.trim().ifBlank { null },
+                role = roleFilter,
+            )
+        if (requestId != latestRequestId) return
+        users = response.users
+        totalCount = response.pagination.total
+        errorMessage = null
     }
 
     fun onSearchQueryChange(query: String) {
         searchQuery = query
         currentOffset = 0
-        viewModelScope.launch {
-            delay(300.milliseconds)
-            loadUsers()
-        }
+        searchJob?.cancel()
+        searchJob =
+            viewModelScope.launch {
+                delay(SEARCH_DEBOUNCE)
+                loadUsers()
+            }
     }
 
     fun onRoleFilterChange(role: UserRole?) {
+        if (role == roleFilter) return
+        searchJob?.cancel()
         roleFilter = role
+        currentOffset = 0
+        loadUsers()
     }
 
     fun onNextPage() {
+        searchJob?.cancel()
         currentOffset += pageSize
         loadUsers()
     }
 
     fun onPreviousPage() {
+        searchJob?.cancel()
         currentOffset = (currentOffset - pageSize).coerceAtLeast(0)
         loadUsers()
     }
@@ -123,5 +142,9 @@ class UserManagementViewModel(
                 errorMessage = "Failed to update user: ${e.toAppError().message}"
             }
         }
+    }
+
+    private companion object {
+        val SEARCH_DEBOUNCE = 300.milliseconds
     }
 }

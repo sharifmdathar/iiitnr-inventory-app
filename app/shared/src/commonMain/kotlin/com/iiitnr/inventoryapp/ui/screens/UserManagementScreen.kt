@@ -85,13 +85,25 @@ private fun roleFilterLabel(role: UserRole?): String =
         UserRole.ADMIN -> "Admin"
     }
 
+@Composable
+private fun UserManagementPager(viewModel: UserManagementViewModel) {
+    PaginationBar(
+        currentOffset = viewModel.currentOffset,
+        pageSize = viewModel.pageSize,
+        totalCount = viewModel.totalCount,
+        onPrevious = { viewModel.onPreviousPage() },
+        onNext = { viewModel.onNextPage() },
+        maxContentWidth = NarrowContentWidth,
+    )
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun UserManagementScreen(
     onNavigateBack: () -> Unit,
     viewModel: UserManagementViewModel = koinViewModel(),
 ) {
-    val users = viewModel.filteredUsers
+    val users = viewModel.users
     val isLoading = viewModel.isLoading
     val errorMessage = viewModel.errorMessage
     val totalCount = viewModel.totalCount
@@ -149,14 +161,7 @@ fun UserManagementScreen(
                         )
                     }
 
-                    PaginationBar(
-                        currentOffset = currentOffset,
-                        pageSize = pageSize,
-                        totalCount = totalCount,
-                        onPrevious = { viewModel.onPreviousPage() },
-                        onNext = { viewModel.onNextPage() },
-                        maxContentWidth = NarrowContentWidth,
-                    )
+                    UserManagementPager(viewModel = viewModel)
                 }
 
                 else -> {
@@ -184,14 +189,7 @@ fun UserManagementScreen(
                         }
                     }
 
-                    PaginationBar(
-                        currentOffset = currentOffset,
-                        pageSize = pageSize,
-                        totalCount = totalCount,
-                        onPrevious = { viewModel.onPreviousPage() },
-                        onNext = { viewModel.onNextPage() },
-                        maxContentWidth = NarrowContentWidth,
-                    )
+                    UserManagementPager(viewModel = viewModel)
                 }
             }
         }

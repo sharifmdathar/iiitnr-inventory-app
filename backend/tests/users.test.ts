@@ -415,3 +415,87 @@ describe('User Management API', () => {
     });
   });
 });
+
+describe('GET /admin/users role filter', () => {
+  const prefix = 'RoleFilter' + crypto.randomUUID().slice(0, 8);
+  const auth = () => ({ authorization: 'Bearer ' + adminToken });
+
+  beforeAll(async () => {
+    const { hash } = await import('bcryptjs');
+    const passwordHash = await hash('password123', 12);
+    const seed = [
+      [UserRole.FACULTY, 'A'],
+      [UserRole.FACULTY, 'B'],
+      [UserRole.FACULTY, 'C'],
+      [UserRole.STUDENT, 'D'],
+    ] as const;
+    for (const [role, tag] of seed) {
+      const created = await createUser({
+        email: 'rf_' + crypto.randomUUID() + '@example.com',
+        passwordHash,
+        name: prefix + ' ' + tag,
+        role,
+      });
+      otherUserIds.push(created.id);
+    }
+  });
+
+  test('applies the role filter to rows and total', async () => {
+    const response = await app.inject({
+      method: 'GET',
+      url: '/admin/users?role=FACULTY&search=' + prefix,
+      headers: auth(),
+    });
+    assert.equal(response.statusCode, 200);
+    const body = response.json();
+    assert.equal(body.users.length, 3);
+    assert.ok(body.users.every((u: { role: string }) => u.role === 'FACULTY'));
+    assert.equal(body.pagination.total, 3);
+    assert.equal(body.pagination.hasMore, false);
+  });
+
+  test('keeps total, hasMore and offset accurate across pages', async () => {
+    const first = await app.inject({
+      method: 'GET',
+      url: '/admin/users?role=FACULTY&limit=2&offset=0&search=' + prefix,
+      headers: auth(),
+    });
+    const firstBody = first.json();
+    assert.equal(firstBody.users.length, 2);
+    assert.equal(firstBody.pagination.total, 3);
+    assert.equal(firstBody.pagination.offset, 0);
+    assert.equal(firstBody.pagination.hasMore, true);
+
+    const second = await app.inject({
+      method: 'GET',
+      url: '/admin/users?role=FACULTY&limit=2&offset=2&search=' + prefix,
+      headers: auth(),
+    });
+    const secondBody = second.json();
+    assert.equal(secondBody.users.length, 1);
+    assert.equal(secondBody.pagination.total, 3);
+    assert.equal(secondBody.pagination.offset, 2);
+    assert.equal(secondBody.pagination.hasMore, false);
+  });
+
+  test('returns only the matching role when search also matches other roles', async () => {
+    const response = await app.inject({
+      method: 'GET',
+      url: '/admin/users?role=STUDENT&search=' + prefix,
+      headers: auth(),
+    });
+    const body = response.json();
+    assert.equal(body.users.length, 1);
+    assert.equal(body.users[0].role, 'STUDENT');
+    assert.equal(body.pagination.total, 1);
+  });
+
+  test('rejects an unknown role', async () => {
+    const response = await app.inject({
+      method: 'GET',
+      url: '/admin/users?role=NOPE',
+      headers: auth(),
+    });
+    assert.equal(response.statusCode, 400);
+  });
+});

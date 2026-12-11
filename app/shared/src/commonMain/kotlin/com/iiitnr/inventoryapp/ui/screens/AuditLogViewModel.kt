@@ -8,6 +8,7 @@ import androidx.lifecycle.viewModelScope
 import com.iiitnr.inventoryapp.data.api.AuditLogApiService
 import com.iiitnr.inventoryapp.data.models.AuditLogEntry
 import com.iiitnr.inventoryapp.data.storage.TokenManager
+import com.iiitnr.inventoryapp.utils.toAppError
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -56,7 +57,7 @@ class AuditLogViewModel(
             } catch (e: Exception) {
                 if (e is CancellationException) throw e
                 if (logs.isEmpty()) {
-                    errorMessage = "Failed to load audit logs: ${e.message}"
+                    errorMessage = e.toAppError().message
                 }
             } finally {
                 isLoading = false
