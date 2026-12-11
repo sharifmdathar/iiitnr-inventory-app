@@ -1376,8 +1376,7 @@
       "compositePrimaryKeys": {
         "user_lab_pkey": {
           "name": "user_lab_pkey",
-          "columns": ["user_id", "lab"],
-          "nullsNotDistinct": false
+          "columns": ["user_id", "lab"]
         }
       },
       "uniqueConstraints": {},

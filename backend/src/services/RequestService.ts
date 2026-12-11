@@ -35,9 +35,12 @@ export interface IssueItemInput {
   quantity: number;
 }
 
+export type ReturnOutcome = 'RETURNED' | 'CONSUMED' | 'LOST';
+
 export interface ReturnItemInput {
   componentId: string;
   quantity: number;
+  outcome?: ReturnOutcome;
 }
 
 export async function fetchRequestWithItems(id: string) {
@@ -495,7 +498,9 @@ export async function returnRequestTransaction(
       tx,
       requestItems
         .filter((item) => {
-          if ((item.fulfilledQuantity ?? 0) - (item.returnedQuantity ?? 0) <= 0) return false;
+          const resolved =
+            (item.returnedQuantity ?? 0) + (item.consumedQuantity ?? 0) + (item.lostQuantity ?? 0);
+          if ((item.fulfilledQuantity ?? 0) - resolved <= 0) return false;
           if (!returnItems) return true;
           return returnItems.some((i) => i.componentId === item.componentId && i.quantity > 0);
         })
@@ -509,8 +514,10 @@ export async function returnRequestTransaction(
       const issuedQty = item.fulfilledQuantity ?? 0;
       const alreadyReturnedQty = item.returnedQuantity ?? 0;
       const alreadyWrittenOffQty = item.writtenOffQuantity ?? 0;
-      // What can still come back, including stock written off on expiry.
-      const outstandingQty = issuedQty - alreadyReturnedQty;
+      const alreadyConsumedQty = item.consumedQuantity ?? 0;
+      const alreadyLostQty = item.lostQuantity ?? 0;
+      // What can still be settled, including stock written off on expiry.
+      const outstandingQty = issuedQty - alreadyReturnedQty - alreadyConsumedQty - alreadyLostQty;
       // What the student physically holds: written-off stock is not with them.
       const currentlyHeldQty = outstandingQty - alreadyWrittenOffQty;
 
@@ -518,15 +525,22 @@ export async function returnRequestTransaction(
         continue;
       }
 
-      const returnItem = returnItems?.find((i) => i.componentId === item.componentId);
+      const entries = returnItems?.filter((i) => i.componentId === item.componentId) ?? [];
+      const sumFor = (outcome: ReturnOutcome) =>
+        entries
+          .filter((e) => (e.outcome ?? 'RETURNED') === outcome)
+          .reduce((sum, e) => sum + e.quantity, 0);
 
-      if (returnItem && returnItem.quantity > outstandingQty) {
-        throw new ExcessReturnQuantityError(item.componentId, returnItem.quantity, outstandingQty);
+      const returnQty = returnItems ? sumFor('RETURNED') : outstandingQty;
+      const consumeQty = returnItems ? sumFor('CONSUMED') : 0;
+      const lostQty = returnItems ? sumFor('LOST') : 0;
+      const settleQty = returnQty + consumeQty + lostQty;
+
+      if (settleQty > outstandingQty) {
+        throw new ExcessReturnQuantityError(item.componentId, settleQty, outstandingQty);
       }
 
-      const returnQty = returnItem ? returnItem.quantity : returnItems ? 0 : outstandingQty;
-
-      if (returnQty <= 0) {
+      if (settleQty <= 0) {
         hasIssuedRemaining = true;
         continue;
       }
@@ -545,20 +559,33 @@ export async function returnRequestTransaction(
         Math.max(0, returnQty - currentlyHeldQty),
         alreadyWrittenOffQty,
       );
+      // Consumed and lost units come out of what the student still holds first.
+      // Any excess was already written off at expiry, so total stock is already reduced.
+      const heldAfterReturn = Math.max(0, currentlyHeldQty - returnQty);
+      const lossQty = consumeQty + lostQty;
+      const lossFromHeldQty = Math.min(lossQty, heldAfterReturn);
+      const lossFromWrittenOffQty = lossQty - lossFromHeldQty;
       const newReturned = alreadyReturnedQty + returnQty;
-      const newWrittenOff = alreadyWrittenOffQty - reclaimedQty;
+      const newConsumed = alreadyConsumedQty + consumeQty;
+      const newLost = alreadyLostQty + lostQty;
+      const newWrittenOff = alreadyWrittenOffQty - reclaimedQty - lossFromWrittenOffQty;
 
       await tx
         .update(requestItem)
         .set({
           returnedQuantity: newReturned,
+          consumedQuantity: newConsumed,
+          lostQuantity: newLost,
           writtenOffQuantity: newWrittenOff,
           updatedAt: returnedAt,
         })
         .where(eq(requestItem.id, item.id));
 
       const nextAvailable = lockedComp.availableQuantity + returnQty;
-      const nextTotal = Math.max(lockedComp.totalQuantity + reclaimedQty, nextAvailable);
+      const nextTotal = Math.max(
+        lockedComp.totalQuantity + reclaimedQty - lossFromHeldQty,
+        nextAvailable,
+      );
 
       await tx
         .update(component)
@@ -569,7 +596,7 @@ export async function returnRequestTransaction(
         })
         .where(eq(component.id, item.componentId));
 
-      if (issuedQty - newReturned > 0) {
+      if (issuedQty - newReturned - newConsumed - newLost > 0) {
         hasIssuedRemaining = true;
       }
     }

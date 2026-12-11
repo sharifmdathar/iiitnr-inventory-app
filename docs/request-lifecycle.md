@@ -98,8 +98,14 @@ stateDiagram-v2
   for. If the nominating faculty member has not acted after 2 days (and again
   after 7), they are emailed. Nobody else is contacted.
 - **Partial fulfilment** — every `RequestItem` tracks `quantity`,
-  `fulfilledQuantity`, `returnedQuantity` and `writtenOffQuantity`, so stock
-  stays correct across partial issues, partial returns and expiry write-offs.
+  `fulfilledQuantity`, `returnedQuantity`, `consumedQuantity`, `lostQuantity`
+  and `writtenOffQuantity`, so stock stays correct across partial issues,
+  partial returns and expiry write-offs.
+- **Return outcomes** — each `returnItems` entry may carry an `outcome` of
+  `RETURNED` (default), `CONSUMED` or `LOST`. Only `RETURNED` restocks;
+  `CONSUMED` and `LOST` reduce `Component.totalQuantity` and are tracked only,
+  with no fine or payment effect. A request becomes `RETURNED` once every
+  issued unit is returned, consumed or lost. Only Admin and LA can record them.
 - **One-shot issue** — an issue is final. Whatever is not issued is released
   immediately, so a `PARTIALLY_ISSUED` request cannot be issued again (400),
   and issuing nothing at all is a 400 that leaves the reservation in place.

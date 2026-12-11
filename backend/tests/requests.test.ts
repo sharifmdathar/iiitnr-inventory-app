@@ -2721,6 +2721,213 @@ describe('Expired partial return via API', () => {
   });
 });
 
+describe('Return outcomes', () => {
+  const putReturn = (requestId: string, returnItems: unknown[]) =>
+    app.inject({
+      method: 'PUT',
+      url: `/requests/${requestId}`,
+      headers: { authorization: `Bearer ${adminToken}` },
+      payload: { status: 'RETURNED', returnItems },
+    });
+
+  test('mixed outcomes settle the request and reduce total stock for consumed and lost', async () => {
+    const item = await createComponent({
+      name: 'Outcome Mixed Sensor',
+      totalQuantity: 10,
+      availableQuantity: 6,
+    });
+    createdComponentIds.push(item.id);
+    const req = await createRequest({
+      userId: studentId,
+      targetFacultyId: facultyId,
+      projectTitle: 'Outcome Mixed',
+      status: 'ISSUED',
+      items: [{ componentId: item.id, quantity: 4, fulfilledQuantity: 4 }],
+    });
+
+    const response = await putReturn(req.id, [
+      { componentId: item.id, quantity: 1, outcome: 'RETURNED' },
+      { componentId: item.id, quantity: 2, outcome: 'CONSUMED' },
+      { componentId: item.id, quantity: 1, outcome: 'LOST' },
+    ]);
+
+    assert.equal(response.statusCode, 200);
+    assert.equal(response.json().request.status, 'RETURNED');
+    const itemRow = (await findRequestById(req.id))?.items[0];
+    assert.equal(itemRow?.returnedQuantity, 1);
+    assert.equal(itemRow?.consumedQuantity, 2);
+    assert.equal(itemRow?.lostQuantity, 1);
+    const comp = await findComponentById(item.id);
+    assert.equal(comp?.availableQuantity, 7);
+    assert.equal(comp?.totalQuantity, 7);
+  });
+
+  test('omitting outcome still means RETURNED', async () => {
+    const item = await createComponent({
+      name: 'Outcome Default Sensor',
+      totalQuantity: 10,
+      availableQuantity: 7,
+    });
+    createdComponentIds.push(item.id);
+    const req = await createRequest({
+      userId: studentId,
+      targetFacultyId: facultyId,
+      projectTitle: 'Outcome Default',
+      status: 'ISSUED',
+      items: [{ componentId: item.id, quantity: 3, fulfilledQuantity: 3 }],
+    });
+
+    const response = await putReturn(req.id, [{ componentId: item.id, quantity: 3 }]);
+
+    assert.equal(response.statusCode, 200);
+    const itemRow = (await findRequestById(req.id))?.items[0];
+    assert.equal(itemRow?.returnedQuantity, 3);
+    assert.equal(itemRow?.consumedQuantity, 0);
+    assert.equal(itemRow?.lostQuantity, 0);
+    const comp = await findComponentById(item.id);
+    assert.equal(comp?.availableQuantity, 10);
+    assert.equal(comp?.totalQuantity, 10);
+  });
+
+  test('settling only part of the issued quantity leaves the request PARTIALLY_RETURNED', async () => {
+    const item = await createComponent({
+      name: 'Outcome Partial Sensor',
+      totalQuantity: 10,
+      availableQuantity: 6,
+    });
+    createdComponentIds.push(item.id);
+    const req = await createRequest({
+      userId: studentId,
+      targetFacultyId: facultyId,
+      projectTitle: 'Outcome Partial',
+      status: 'ISSUED',
+      items: [{ componentId: item.id, quantity: 4, fulfilledQuantity: 4 }],
+    });
+
+    const response = await putReturn(req.id, [
+      { componentId: item.id, quantity: 1, outcome: 'CONSUMED' },
+    ]);
+
+    assert.equal(response.statusCode, 200);
+    assert.equal(response.json().request.status, 'PARTIALLY_RETURNED');
+    const comp = await findComponentById(item.id);
+    assert.equal(comp?.availableQuantity, 6);
+    assert.equal(comp?.totalQuantity, 9);
+  });
+
+  test('settling more than was issued across outcomes is rejected', async () => {
+    const item = await createComponent({
+      name: 'Outcome Excess Sensor',
+      totalQuantity: 10,
+      availableQuantity: 7,
+    });
+    createdComponentIds.push(item.id);
+    const req = await createRequest({
+      userId: studentId,
+      targetFacultyId: facultyId,
+      projectTitle: 'Outcome Excess',
+      status: 'ISSUED',
+      items: [{ componentId: item.id, quantity: 3, fulfilledQuantity: 3 }],
+    });
+
+    const response = await putReturn(req.id, [
+      { componentId: item.id, quantity: 2, outcome: 'RETURNED' },
+      { componentId: item.id, quantity: 2, outcome: 'LOST' },
+    ]);
+
+    assert.equal(response.statusCode, 400);
+    const comp = await findComponentById(item.id);
+    assert.equal(comp?.availableQuantity, 7);
+    assert.equal(comp?.totalQuantity, 10);
+  });
+
+  test('an explicit empty returnItems array is rejected and changes nothing', async () => {
+    const item = await createComponent({
+      name: 'Outcome Empty Sensor',
+      totalQuantity: 10,
+      availableQuantity: 7,
+    });
+    createdComponentIds.push(item.id);
+    const req = await createRequest({
+      userId: studentId,
+      targetFacultyId: facultyId,
+      projectTitle: 'Outcome Empty',
+      status: 'ISSUED',
+      items: [{ componentId: item.id, quantity: 3, fulfilledQuantity: 3 }],
+    });
+
+    const response = await putReturn(req.id, []);
+
+    assert.equal(response.statusCode, 400);
+    assert.equal((await findRequestById(req.id))?.status, 'ISSUED');
+    const comp = await findComponentById(item.id);
+    assert.equal(comp?.availableQuantity, 7);
+    assert.equal(comp?.totalQuantity, 10);
+  });
+
+  test('an unknown outcome is rejected by validation', async () => {
+    const item = await createComponent({
+      name: 'Outcome Invalid Sensor',
+      totalQuantity: 10,
+      availableQuantity: 7,
+    });
+    createdComponentIds.push(item.id);
+    const req = await createRequest({
+      userId: studentId,
+      targetFacultyId: facultyId,
+      projectTitle: 'Outcome Invalid',
+      status: 'ISSUED',
+      items: [{ componentId: item.id, quantity: 3, fulfilledQuantity: 3 }],
+    });
+
+    const response = await putReturn(req.id, [
+      { componentId: item.id, quantity: 1, outcome: 'STOLEN' },
+    ]);
+
+    assert.equal(response.statusCode, 400);
+  });
+
+  test('marking written-off stock as lost after expiry does not reduce total twice', async () => {
+    const item = await createComponent({
+      name: 'Outcome Expired Sensor',
+      totalQuantity: 10,
+      availableQuantity: 5,
+    });
+    createdComponentIds.push(item.id);
+    const req = await createRequest({
+      userId: studentId,
+      targetFacultyId: facultyId,
+      projectTitle: 'Outcome Expired',
+      status: 'ISSUED',
+      items: [{ componentId: item.id, quantity: 5, fulfilledQuantity: 5 }],
+    });
+    await db
+      .update(request)
+      .set({ returnDueAt: new Date(Date.now() - 60_000).toISOString() })
+      .where(eq(request.id, req.id));
+    await expireOverdueRequests();
+
+    let comp = await findComponentById(item.id);
+    assert.equal(comp?.totalQuantity, 5);
+
+    const lost = await putReturn(req.id, [{ componentId: item.id, quantity: 2, outcome: 'LOST' }]);
+    assert.equal(lost.statusCode, 200);
+    comp = await findComponentById(item.id);
+    assert.equal(comp?.totalQuantity, 5);
+    let itemRow = (await findRequestById(req.id))?.items[0];
+    assert.equal(itemRow?.lostQuantity, 2);
+    assert.equal(itemRow?.writtenOffQuantity, 3);
+
+    const back = await putReturn(req.id, [{ componentId: item.id, quantity: 3 }]);
+    assert.equal(back.statusCode, 200);
+    comp = await findComponentById(item.id);
+    assert.equal(comp?.availableQuantity, 8);
+    assert.equal(comp?.totalQuantity, 8);
+    itemRow = (await findRequestById(req.id))?.items[0];
+    assert.equal(itemRow?.writtenOffQuantity, 0);
+  });
+});
+
 describe('Fine finalization on return', () => {
   // Noon-anchored so the IST calendar-day math in computeLateFee/istDaysBetween
   // can't drift with wall-clock time; a negative offset lands in the future.

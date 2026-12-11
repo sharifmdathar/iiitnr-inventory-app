@@ -134,6 +134,13 @@
       "when": 1797000000000,
       "tag": "0019_lab_scope",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1797000100000,
+      "tag": "0020_add_consumed_lost_quantity",
+      "breakpoints": true
     }
   ]
 }

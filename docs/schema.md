@@ -62,6 +62,8 @@ erDiagram
         integer fulfilledQuantity
         integer returnedQuantity
         integer writtenOffQuantity
+        integer consumedQuantity
+        integer lostQuantity
         text createdAt
         text updatedAt
     }

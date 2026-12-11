@@ -126,11 +126,13 @@ const updateRequestStatusSchema = {
       },
       returnItems: {
         type: 'array',
+        minItems: 1,
         items: {
           type: 'object',
           properties: {
             componentId: { type: 'string', maxLength: 100 },
             quantity: { type: 'integer', minimum: 1 },
+            outcome: { type: 'string', enum: ['RETURNED', 'CONSUMED', 'LOST'] },
           },
           required: ['componentId', 'quantity'],
           additionalProperties: false,
@@ -905,9 +907,7 @@ async function handleExpiredStatusUpdate(
   }
 
   const body = req.body as UpdateStatusBody;
-  const writtenOffBefore = new Map(
-    existingRequest.requestItems.map((item) => [item.componentId, item.writtenOffQuantity ?? 0]),
-  );
+  const itemsBefore = new Map(existingRequest.requestItems.map((item) => [item.componentId, item]));
 
   // preserveStatus: a late return does not undo the fact that the deadline was missed.
   await RequestService.returnRequestTransaction(existingRequest, body.returnItems, {
@@ -928,25 +928,45 @@ async function handleExpiredStatusUpdate(
   );
 
   for (const item of updatedRequest?.items ?? []) {
-    const before = writtenOffBefore.get(item.componentId) ?? 0;
-    const after = item.writtenOffQuantity ?? 0;
-    if (after >= before) continue;
+    const before = itemsBefore.get(item.componentId);
+    if (!before) continue;
+    const writtenOffBefore = before.writtenOffQuantity ?? 0;
+    const returnedDelta = (item.returnedQuantity ?? 0) - (before.returnedQuantity ?? 0);
+    const lossDelta =
+      (item.consumedQuantity ?? 0) -
+      (before.consumedQuantity ?? 0) +
+      ((item.lostQuantity ?? 0) - (before.lostQuantity ?? 0));
+    const heldBefore =
+      (before.fulfilledQuantity ?? 0) -
+      (before.returnedQuantity ?? 0) -
+      (before.consumedQuantity ?? 0) -
+      (before.lostQuantity ?? 0) -
+      writtenOffBefore;
+    const reclaimed = Math.min(Math.max(0, returnedDelta - heldBefore), writtenOffBefore);
+    const lossFromHeld = Math.min(lossDelta, Math.max(0, heldBefore - returnedDelta));
 
-    await logAudit(
-      {
-        userId: getUserIdFromRequest(req),
-        action: AuditActionType.INVENTORY_ADJUST,
-        entityType: 'Component',
-        entityId: item.componentId,
-        newValues: { totalQuantityDelta: before - after },
-        metadata: {
-          reason: 'RECLAIMED_AFTER_EXPIRY',
-          requestId: existingRequest.id,
-          quantity: before - after,
+    const adjustments = [
+      { reason: 'RECLAIMED_AFTER_EXPIRY', delta: reclaimed },
+      { reason: 'CONSUMED_OR_LOST_AFTER_EXPIRY', delta: -lossFromHeld },
+    ];
+    for (const { reason, delta } of adjustments) {
+      if (delta === 0) continue;
+      await logAudit(
+        {
+          userId: getUserIdFromRequest(req),
+          action: AuditActionType.INVENTORY_ADJUST,
+          entityType: 'Component',
+          entityId: item.componentId,
+          newValues: { totalQuantityDelta: delta },
+          metadata: {
+            reason,
+            requestId: existingRequest.id,
+            quantity: Math.abs(delta),
+          },
         },
-      },
-      req,
-    );
+        req,
+      );
+    }
   }
 
   if (updatedRequest) {
