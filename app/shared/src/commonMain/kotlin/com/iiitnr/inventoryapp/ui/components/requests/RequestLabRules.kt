@@ -2,7 +2,6 @@ package com.iiitnr.inventoryapp.ui.components.requests
 
 import com.iiitnr.inventoryapp.data.models.ComponentLocation
 import com.iiitnr.inventoryapp.data.models.Request
-import com.iiitnr.inventoryapp.data.models.RequestStatus
 import com.iiitnr.inventoryapp.data.models.User
 import com.iiitnr.inventoryapp.data.models.UserRole
 
@@ -32,12 +31,12 @@ fun toggleLab(
 fun filterRequests(
     requests: List<Request>,
     searchQuery: String,
-    statusFilter: Set<RequestStatus>,
+    statusFilter: Set<RequestFilterOption>,
     labFilter: Set<ComponentLocation>,
 ): List<Request> {
     val query = searchQuery.trim()
     return requests.filter { request ->
-        val matchesStatus = matchesStatusFilter(statusFilter, request.status)
+        val matchesStatus = matchesStatusFilter(statusFilter, request)
         val matchesLab = labFilter.isEmpty() || ComponentLocation.fromRaw(request.lab) in labFilter
         val textMatches =
             listOfNotNull(

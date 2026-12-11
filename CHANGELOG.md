@@ -20,6 +20,16 @@ preserved; grouping the file the same way just makes it easier to read.
 -->
 # Changelog
 
+## Unreleased
+- new: When returning items, admins and lab assistants can now mark each item as Returned, Consumed or Lost. Consumed and lost units are recorded against the request and removed from total stock
+- new: Every filter dropdown (Requests, Issued, Completed, Labs and Category) now starts with an "All" checkbox that selects or clears that whole dropdown at once
+- new: The Completed filter can now pick Settled and Fine Due, so every badge on an ended request can be filtered on its own
+- improved: The Return Items and Issue Items dialogs now show the project and who requested from whom, and use a - N + stepper instead of a text box
+- improved: The Confirm button on Return Items stays disabled until at least one quantity is above zero
+- improved: Request cards now show clear item counts such as "5 requested", "2/5 issued", "3/5 returned" and "5/5 settled"
+- improved: The request details table shows consumed and lost counts next to returned ones
+- fix: Requests where every item was consumed or lost now show the outcome in the details table instead of an empty returned column
+
 ## 1.19.0
 - new: When you already have a pending request, submitting a new one offers to merge the items into it instead of creating a separate request
 - new: New notifications also show up in your device's own notification centre on Android, iOS and desktop while the app is running

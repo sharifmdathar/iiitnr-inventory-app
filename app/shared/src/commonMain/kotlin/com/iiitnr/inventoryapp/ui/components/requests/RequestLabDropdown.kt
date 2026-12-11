@@ -22,7 +22,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.iiitnr.inventoryapp.data.models.ComponentLocation
+import com.iiitnr.inventoryapp.ui.components.common.SelectAllDropdownItem
+import com.iiitnr.inventoryapp.ui.components.common.groupToggleState
 import com.iiitnr.inventoryapp.ui.components.common.handCursor
+import com.iiitnr.inventoryapp.ui.components.common.toggleGroup
 
 @Composable
 internal fun LabFilterDropdown(
@@ -58,6 +61,12 @@ internal fun LabFilterDropdown(
             onDismissRequest = { expanded = false },
             modifier = Modifier.widthIn(min = 200.dp),
         ) {
+            if (labOptions.isNotEmpty()) {
+                SelectAllDropdownItem(
+                    state = groupToggleState(labOptions, labFilter),
+                    onClick = { onLabFilterChange(toggleGroup(labOptions, labFilter)) },
+                )
+            }
             labOptions.forEach { lab ->
                 DropdownMenuItem(
                     text = { Text(lab.label) },

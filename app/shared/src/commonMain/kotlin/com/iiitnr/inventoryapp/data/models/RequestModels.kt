@@ -11,8 +11,16 @@ data class RequestItem(
     val fulfilledQuantity: Int = 0,
     val returnedQuantity: Int = 0,
     val writtenOffQuantity: Int = 0,
+    val consumedQuantity: Int = 0,
+    val lostQuantity: Int = 0,
     val component: Component? = null,
-)
+) {
+    val settledQuantity: Int
+        get() = returnedQuantity + consumedQuantity + lostQuantity
+
+    val outstandingQuantity: Int
+        get() = (fulfilledQuantity - settledQuantity).coerceAtLeast(0)
+}
 
 @Serializable
 data class Request(
@@ -47,7 +55,20 @@ data class RequestItemPayload(
 )
 
 typealias IssueItemPayload = RequestItemPayload
-typealias ReturnItemPayload = RequestItemPayload
+
+@Serializable
+enum class ReturnOutcome {
+    RETURNED,
+    CONSUMED,
+    LOST,
+}
+
+@Serializable
+data class ReturnItemPayload(
+    val componentId: String,
+    val quantity: Int,
+    val outcome: ReturnOutcome = ReturnOutcome.RETURNED,
+)
 
 @Serializable
 data class CreateRequestPayload(

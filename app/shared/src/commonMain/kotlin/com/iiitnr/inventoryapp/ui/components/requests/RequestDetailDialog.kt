@@ -1,7 +1,6 @@
 package com.iiitnr.inventoryapp.ui.components.requests
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -13,8 +12,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.AssignmentReturn
 import androidx.compose.material.icons.filled.CheckCircle
@@ -36,7 +33,6 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
@@ -48,11 +44,7 @@ import com.iiitnr.inventoryapp.data.models.RequestItem
 import com.iiitnr.inventoryapp.data.models.RequestStatus
 import com.iiitnr.inventoryapp.data.models.User
 import com.iiitnr.inventoryapp.data.models.UserRole
-import com.iiitnr.inventoryapp.ui.components.common.InventoryTable
-import com.iiitnr.inventoryapp.ui.components.common.TableColumn
-import com.iiitnr.inventoryapp.ui.components.components.ComponentImage
 import com.iiitnr.inventoryapp.ui.theme.AppTheme
-import com.iiitnr.inventoryapp.ui.theme.inventoryColors
 import com.iiitnr.inventoryapp.utils.compactUserLabel
 import com.iiitnr.inventoryapp.utils.formatDisplayDate
 import com.iiitnr.inventoryapp.utils.isOverdue
@@ -259,121 +251,7 @@ fun RequestDetailDialogContent(
 
         item { Spacer(modifier = Modifier.height(12.dp)) }
 
-        item {
-            val hasIssued = request.items.any { it.fulfilledQuantity > 0 }
-            val hasReturned = request.items.any { it.returnedQuantity > 0 }
-            val showReqColumn =
-                (!hasIssued && !hasReturned) || request.items.any { it.quantity != it.fulfilledQuantity }
-
-            val componentWeight =
-                when {
-                    !hasIssued && !hasReturned -> 0.75f
-                    hasIssued && !hasReturned -> if (showReqColumn) 0.58f else 0.79f
-                    else -> if (showReqColumn) 0.52f else 0.68f
-                }
-
-            InventoryTable(
-                items = request.items,
-                columns =
-                    buildList {
-                        add(
-                            TableColumn(
-                                header = "Component",
-                                weight = componentWeight,
-                                content = { item ->
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        ComponentImage(
-                                            imageUrl = item.component?.imageUrl,
-                                            modifier = Modifier.size(36.dp).clip(RoundedCornerShape(4.dp)),
-                                        )
-                                        Spacer(modifier = Modifier.width(8.dp))
-                                        Column {
-                                            Text(
-                                                text = item.component?.name ?: item.componentId ?: "Unknown",
-                                                style = MaterialTheme.typography.bodySmall,
-                                                fontWeight = FontWeight.Bold,
-                                                color = MaterialTheme.colorScheme.primary,
-                                                maxLines = 1,
-                                                modifier = Modifier.horizontalScroll(rememberScrollState()),
-                                            )
-                                            item.component?.description?.let { desc ->
-                                                Text(
-                                                    text = desc,
-                                                    style = MaterialTheme.typography.labelSmall,
-                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                    maxLines = 1,
-                                                    modifier = Modifier.horizontalScroll(rememberScrollState()),
-                                                )
-                                            }
-                                        }
-                                    }
-                                },
-                            ),
-                        )
-                        if (showReqColumn) {
-                            add(
-                                TableColumn(
-                                    header = "REQ",
-                                    weight = if (!hasIssued && !hasReturned) 0.25f else 0.21f,
-                                    alignment = Alignment.Center,
-                                    content = { item ->
-                                        Text(
-                                            text = item.quantity.toString(),
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            fontWeight = FontWeight.Bold,
-                                            color = MaterialTheme.colorScheme.onSurface,
-                                        )
-                                    },
-                                ),
-                            )
-                        }
-                        if (hasIssued) {
-                            add(
-                                TableColumn(
-                                    header = "ISS",
-                                    weight = 0.21f,
-                                    alignment = Alignment.Center,
-                                    content = { item ->
-                                        Text(
-                                            text = item.fulfilledQuantity.toString(),
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            fontWeight = FontWeight.Bold,
-                                            color =
-                                                if (item.fulfilledQuantity > 0) {
-                                                    MaterialTheme.inventoryColors.info
-                                                } else {
-                                                    MaterialTheme.colorScheme.onSurfaceVariant
-                                                },
-                                        )
-                                    },
-                                ),
-                            )
-                        }
-                        if (hasReturned) {
-                            add(
-                                TableColumn(
-                                    header = "RET",
-                                    weight = 0.16f,
-                                    alignment = Alignment.Center,
-                                    content = { item ->
-                                        Text(
-                                            text = item.returnedQuantity.toString(),
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            fontWeight = FontWeight.Bold,
-                                            color =
-                                                if (item.returnedQuantity > 0) {
-                                                    MaterialTheme.inventoryColors.neutral
-                                                } else {
-                                                    MaterialTheme.colorScheme.onSurfaceVariant
-                                                },
-                                        )
-                                    },
-                                ),
-                            )
-                        }
-                    },
-            )
-        }
+        item { RequestItemsTable(request) }
     }
 }
 

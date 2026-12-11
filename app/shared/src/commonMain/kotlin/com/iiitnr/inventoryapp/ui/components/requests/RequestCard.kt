@@ -107,7 +107,7 @@ private fun RequestCardItems(request: Request) {
     )
     Spacer(modifier = Modifier.height(4.dp))
     request.items.forEach { item ->
-        RequestItemRow(item = item)
+        RequestItemRow(item = item, status = request.status)
     }
 }
 

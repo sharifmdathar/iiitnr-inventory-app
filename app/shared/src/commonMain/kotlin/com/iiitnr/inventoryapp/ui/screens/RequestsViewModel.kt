@@ -16,11 +16,13 @@ import com.iiitnr.inventoryapp.data.models.IssueItemPayload
 import com.iiitnr.inventoryapp.data.models.Request
 import com.iiitnr.inventoryapp.data.models.RequestStatus
 import com.iiitnr.inventoryapp.data.models.ReturnItemPayload
+import com.iiitnr.inventoryapp.data.models.ReturnOutcome
 import com.iiitnr.inventoryapp.data.models.UpdateRequestStatusPayload
 import com.iiitnr.inventoryapp.data.models.User
 import com.iiitnr.inventoryapp.data.models.UserRole
 import com.iiitnr.inventoryapp.data.storage.TokenManager
 import com.iiitnr.inventoryapp.ui.components.requests.REQUEST_QR_PREFIX
+import com.iiitnr.inventoryapp.ui.components.requests.RequestFilterOption
 import com.iiitnr.inventoryapp.ui.components.requests.filterRequests
 import com.iiitnr.inventoryapp.ui.components.requests.requestStatusActionSnackbarMessage
 import com.iiitnr.inventoryapp.ui.components.requests.visibleRequestLabsForUser
@@ -53,7 +55,7 @@ class RequestsViewModel(
     var currentUser by mutableStateOf<User?>(null)
         private set
     var searchQuery by mutableStateOf("")
-    var statusFilter by mutableStateOf<Set<RequestStatus>>(emptySet())
+    var statusFilter by mutableStateOf<Set<RequestFilterOption>>(emptySet())
     var labFilter by mutableStateOf<Set<ComponentLocation>>(emptySet())
 
     var showMineOnly by mutableStateOf(false)
@@ -268,11 +270,17 @@ class RequestsViewModel(
     fun submitPartialReturn(
         requestId: String,
         items: Map<String, Int>,
+        outcomes: Map<String, ReturnOutcome> = emptyMap(),
     ) {
         val payload =
             items.filter { it.value > 0 }.map { (componentId, quantity) ->
-                ReturnItemPayload(componentId = componentId, quantity = quantity)
+                ReturnItemPayload(
+                    componentId = componentId,
+                    quantity = quantity,
+                    outcome = outcomes[componentId] ?: ReturnOutcome.RETURNED,
+                )
             }
+        if (payload.isEmpty()) return
         updateRequestStatus(requestId, RequestStatus.RETURNED, returnItems = payload)
     }
 

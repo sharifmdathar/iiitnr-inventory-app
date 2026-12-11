@@ -13,22 +13,14 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.LocalMinimumInteractiveComponentSize
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -36,7 +28,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
@@ -47,29 +38,34 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.iiitnr.inventoryapp.data.models.ComponentLocation
 import com.iiitnr.inventoryapp.data.models.Request
 import com.iiitnr.inventoryapp.data.models.RequestItem
 import com.iiitnr.inventoryapp.data.models.RequestStatus
+import com.iiitnr.inventoryapp.data.models.ReturnOutcome
 import com.iiitnr.inventoryapp.data.models.UserRole
+import com.iiitnr.inventoryapp.ui.components.common.QuantityStepper
 import com.iiitnr.inventoryapp.ui.components.common.ResponsiveContent
 import com.iiitnr.inventoryapp.ui.components.common.ScreenWidthClass
 import com.iiitnr.inventoryapp.ui.components.common.WideContentWidth
-import com.iiitnr.inventoryapp.ui.components.common.handCursor
 import com.iiitnr.inventoryapp.ui.components.requests.FulfillByIdDialog
 import com.iiitnr.inventoryapp.ui.components.requests.RejectReasonDialog
 import com.iiitnr.inventoryapp.ui.components.requests.RenewReasonDialog
 import com.iiitnr.inventoryapp.ui.components.requests.RequestDetailDialog
 import com.iiitnr.inventoryapp.ui.components.requests.RequestDetailPane
+import com.iiitnr.inventoryapp.ui.components.requests.RequestFilterOption
 import com.iiitnr.inventoryapp.ui.components.requests.RequestQrDialog
 import com.iiitnr.inventoryapp.ui.components.requests.RequestsContent
 import com.iiitnr.inventoryapp.ui.components.requests.RequestsTopBar
 import com.iiitnr.inventoryapp.ui.components.requests.canIssueItems
+import com.iiitnr.inventoryapp.ui.components.requests.canReturnItems
 import com.iiitnr.inventoryapp.ui.components.requests.isValidRejectionReason
+import com.iiitnr.inventoryapp.ui.components.requests.issueSummary
+import com.iiitnr.inventoryapp.ui.components.requests.requestPeopleLine
 import com.iiitnr.inventoryapp.ui.components.requests.requiresRejectionReason
+import com.iiitnr.inventoryapp.ui.components.requests.returnSummary
 import com.iiitnr.inventoryapp.ui.platform.QrScannerContent
 import com.iiitnr.inventoryapp.ui.platform.isQrScanAvailable
 import com.iiitnr.inventoryapp.ui.theme.AppTheme
@@ -129,12 +125,13 @@ fun RequestsScreen(
 
     fun updateRequestStatusPartialReturn(request: Request) {
         dialogState.pendingPartialReturnRequest = request
+        dialogState.returnOutcomesInput = emptyMap()
         dialogState.returnItemsInput =
             request.items
-                .filter { it.fulfilledQuantity > it.returnedQuantity }
+                .filter { it.outstandingQuantity > 0 }
                 .mapNotNull { item ->
                     item.componentId?.let { componentId ->
-                        componentId to (item.fulfilledQuantity - item.returnedQuantity).coerceAtLeast(0)
+                        componentId to item.outstandingQuantity
                     }
                 }.toMap()
     }
@@ -172,9 +169,11 @@ fun RequestsScreen(
     fun confirmPartialReturn() {
         val request = dialogState.pendingPartialReturnRequest ?: return
         val items = dialogState.returnItemsInput
+        val outcomes = dialogState.returnOutcomesInput
         dialogState.pendingPartialReturnRequest = null
         dialogState.returnItemsInput = emptyMap()
-        viewModel.submitPartialReturn(request.id, items)
+        dialogState.returnOutcomesInput = emptyMap()
+        viewModel.submitPartialReturn(request.id, items, outcomes)
     }
 
     fun confirmReject() {
@@ -267,9 +266,13 @@ fun RequestsScreen(
                     dialogState.returnItemsInput = dialogState.returnItemsInput + (componentId to quantity)
                 },
                 onConfirmPartialReturn = { confirmPartialReturn() },
+                onReturnOutcomeChange = { componentId, outcome ->
+                    dialogState.returnOutcomesInput = dialogState.returnOutcomesInput + (componentId to outcome)
+                },
                 onDismissPartialReturn = {
                     dialogState.pendingPartialReturnRequest = null
                     dialogState.returnItemsInput = emptyMap()
+                    dialogState.returnOutcomesInput = emptyMap()
                 },
                 onRejectReasonChange = { dialogState.rejectReasonInput = it },
                 onConfirmReject = { confirmReject() },
@@ -387,6 +390,7 @@ private fun RequestsDialogs(
     onConfirmPartialIssue: () -> Unit,
     onDismissPartialIssue: () -> Unit,
     onReturnItemQtyChange: (String, Int) -> Unit,
+    onReturnOutcomeChange: (String, ReturnOutcome) -> Unit,
     onConfirmPartialReturn: () -> Unit,
     onDismissPartialReturn: () -> Unit,
     onRejectReasonChange: (String) -> Unit,
@@ -502,7 +506,9 @@ private fun RequestsDialogs(
         PartialReturnDialog(
             request = request,
             itemsInput = dialogState.returnItemsInput,
+            outcomes = dialogState.returnOutcomesInput,
             onItemQtyChange = onReturnItemQtyChange,
+            onOutcomeChange = onReturnOutcomeChange,
             onConfirm = onConfirmPartialReturn,
             onDismiss = onDismissPartialReturn,
         )
@@ -514,8 +520,8 @@ private fun RequestsScreenBody(
     paddingValues: PaddingValues,
     searchQuery: String,
     onSearchQueryChange: (String) -> Unit,
-    statusFilter: Set<RequestStatus>,
-    onStatusFilterChange: (Set<RequestStatus>) -> Unit,
+    statusFilter: Set<RequestFilterOption>,
+    onStatusFilterChange: (Set<RequestFilterOption>) -> Unit,
     isLoading: Boolean,
     errorMessage: String?,
     requests: List<Request>,
@@ -586,7 +592,7 @@ private fun ColumnScope.RequestsListPane(
     filteredRequests: List<Request>,
     isLoading: Boolean,
     errorMessage: String?,
-    statusFilter: Set<RequestStatus>,
+    statusFilter: Set<RequestFilterOption>,
     searchQuery: String,
     isFaculty: Boolean,
     onRetry: () -> Unit,
@@ -663,7 +669,7 @@ private fun RequestsMasterDetail(
     filteredRequests: List<Request>,
     isLoading: Boolean,
     errorMessage: String?,
-    statusFilter: Set<RequestStatus>,
+    statusFilter: Set<RequestFilterOption>,
     searchQuery: String,
     isFaculty: Boolean,
     onRetry: () -> Unit,
@@ -778,8 +784,8 @@ private fun RequestsScreenScaffold(
     onNavigateBack: () -> Unit,
     searchQuery: String,
     onSearchQueryChange: (String) -> Unit,
-    statusFilter: Set<RequestStatus>,
-    onStatusFilterChange: (Set<RequestStatus>) -> Unit,
+    statusFilter: Set<RequestFilterOption>,
+    onStatusFilterChange: (Set<RequestFilterOption>) -> Unit,
     isLoading: Boolean,
     errorMessage: String?,
     requests: List<Request>,
@@ -968,17 +974,16 @@ fun PartialIssueDialogContent(
             text = request.projectTitle,
             style = MaterialTheme.typography.titleMedium,
         )
-        Text(
-            text = "Adjust quantities to issue. Anything not issued now is released back to stock.",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        Spacer(modifier = Modifier.height(12.dp))
+        requestPeopleLine(request)?.let { people ->
+            Text(
+                text = people,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.primary,
+            )
+        }
+        Spacer(modifier = Modifier.height(16.dp))
         request.items.filter { it.quantity - it.fulfilledQuantity > 0 }.forEach { item ->
             val compId = item.componentId ?: ""
-            val total = item.quantity
-            val fulfilled = item.fulfilledQuantity
-            val remaining = (total - fulfilled).coerceAtLeast(0)
             val qty = itemsInput[compId] ?: 0
             Row(
                 modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
@@ -991,54 +996,17 @@ fun PartialIssueDialogContent(
                         style = MaterialTheme.typography.bodyMedium,
                         fontWeight = FontWeight.Medium,
                     )
-                    val displayQty =
-                        when {
-                            fulfilled == 0 && item.returnedQuantity == 0 -> "$total"
-                            total == fulfilled -> "$total / ${item.returnedQuantity}"
-                            else -> "$total / $fulfilled / ${item.returnedQuantity}"
-                        }
                     Text(
-                        text = displayQty,
+                        text = issueSummary(item),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides 0.dp) {
-                    val targetTotal = fulfilled + qty
-                    OutlinedTextField(
-                        value = targetTotal.toString(),
-                        onValueChange = { text ->
-                            val inputVal = text.toIntOrNull() ?: fulfilled
-                            val newDelta = (inputVal - fulfilled).coerceIn(0, remaining)
-                            onItemQtyChange(compId, newDelta)
-                        },
-                        modifier = Modifier.width(90.dp),
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        label = { Text("Issued") },
-                        trailingIcon = {
-                            Column(
-                                verticalArrangement = Arrangement.Center,
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                            ) {
-                                IconButton(
-                                    onClick = { onItemQtyChange(compId, (qty + 1).coerceAtMost(remaining)) },
-                                    enabled = fulfilled + qty < total,
-                                    modifier = Modifier.size(24.dp).handCursor(),
-                                ) {
-                                    Icon(Icons.Default.KeyboardArrowUp, contentDescription = "Increase")
-                                }
-                                IconButton(
-                                    onClick = { onItemQtyChange(compId, (qty - 1).coerceAtLeast(0)) },
-                                    enabled = qty > 0,
-                                    modifier = Modifier.size(24.dp).handCursor(),
-                                ) {
-                                    Icon(Icons.Default.KeyboardArrowDown, contentDescription = "Decrease")
-                                }
-                            }
-                        },
-                    )
-                }
+                QuantityStepper(
+                    value = qty,
+                    maxValue = (item.quantity - item.fulfilledQuantity).coerceAtLeast(0),
+                    onValueChange = { onItemQtyChange(compId, it) },
+                )
             }
         }
     }
@@ -1048,23 +1016,27 @@ fun PartialIssueDialogContent(
 fun PartialReturnDialog(
     request: Request,
     itemsInput: Map<String, Int>,
+    outcomes: Map<String, ReturnOutcome>,
     onItemQtyChange: (String, Int) -> Unit,
+    onOutcomeChange: (String, ReturnOutcome) -> Unit,
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Return Items (Partial)") },
+        title = { Text("Return Items") },
         text = {
             PartialReturnDialogContent(
                 request = request,
                 itemsInput = itemsInput,
+                outcomes = outcomes,
                 onItemQtyChange = onItemQtyChange,
+                onOutcomeChange = onOutcomeChange,
             )
         },
         confirmButton = {
-            TextButton(onClick = onConfirm) {
-                Text("Return", color = MaterialTheme.colorScheme.primary)
+            TextButton(onClick = onConfirm, enabled = canReturnItems(itemsInput)) {
+                Text("Confirm")
             }
         },
         dismissButton = {
@@ -1079,84 +1051,60 @@ fun PartialReturnDialog(
 fun PartialReturnDialogContent(
     request: Request,
     itemsInput: Map<String, Int> = emptyMap(),
+    outcomes: Map<String, ReturnOutcome> = emptyMap(),
     onItemQtyChange: (String, Int) -> Unit,
+    onOutcomeChange: (String, ReturnOutcome) -> Unit = { _, _ -> },
 ) {
     Column(modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(vertical = 8.dp)) {
         Text(
             text = request.projectTitle,
             style = MaterialTheme.typography.titleMedium,
         )
-        Text(
-            text = "Adjust quantities to return",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        Spacer(modifier = Modifier.height(12.dp))
-        request.items.filter { it.fulfilledQuantity - it.returnedQuantity > 0 }.forEach { item ->
+        requestPeopleLine(request)?.let { people ->
+            Text(
+                text = people,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.primary,
+            )
+        }
+        Spacer(modifier = Modifier.height(16.dp))
+        request.items.filter { it.outstandingQuantity > 0 }.forEach { item ->
             val compId = item.componentId ?: ""
-            val total = item.quantity
-            val issued = item.fulfilledQuantity
-            val returned = item.returnedQuantity
-            val currentHeld = (issued - returned).coerceAtLeast(0)
             val qty = itemsInput[compId] ?: 0
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = item.component?.name ?: compId,
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.Medium,
-                    )
-                    val displayQty =
-                        when {
-                            issued == 0 && returned == 0 -> "$total"
-                            total == issued -> "$total / $returned"
-                            else -> "$total / $issued / $returned"
-                        }
-                    Text(
-                        text = displayQty,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+            val selectedOutcome = outcomes[compId] ?: ReturnOutcome.RETURNED
+            Column(modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = item.component?.name ?: compId,
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.Medium,
+                        )
+                        Text(
+                            text = returnSummary(item),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    QuantityStepper(
+                        value = qty,
+                        maxValue = item.outstandingQuantity,
+                        onValueChange = { onItemQtyChange(compId, it) },
                     )
                 }
-                CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides 0.dp) {
-                    val targetTotal = returned + qty
-                    OutlinedTextField(
-                        value = targetTotal.toString(),
-                        onValueChange = { text ->
-                            val inputVal = text.toIntOrNull() ?: returned
-                            val newDelta = (inputVal - returned).coerceIn(0, currentHeld)
-                            onItemQtyChange(compId, newDelta)
-                        },
-                        modifier = Modifier.width(90.dp),
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        label = { Text("Returned") },
-                        trailingIcon = {
-                            Column(
-                                verticalArrangement = Arrangement.Center,
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                            ) {
-                                IconButton(
-                                    onClick = { onItemQtyChange(compId, (qty + 1).coerceAtMost(currentHeld)) },
-                                    enabled = returned + qty < issued,
-                                    modifier = Modifier.size(24.dp).handCursor(),
-                                ) {
-                                    Icon(Icons.Default.KeyboardArrowUp, contentDescription = "Increase")
-                                }
-                                IconButton(
-                                    onClick = { onItemQtyChange(compId, (qty - 1).coerceAtLeast(0)) },
-                                    enabled = qty > 0,
-                                    modifier = Modifier.size(24.dp).handCursor(),
-                                ) {
-                                    Icon(Icons.Default.KeyboardArrowDown, contentDescription = "Decrease")
-                                }
-                            }
-                        },
-                    )
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    ReturnOutcome.entries.forEach { option ->
+                        FilterChip(
+                            selected = qty > 0 && selectedOutcome == option,
+                            onClick = { onOutcomeChange(compId, option) },
+                            enabled = qty > 0,
+                            label = { Text(option.name.lowercase().replaceFirstChar { it.uppercase() }) },
+                        )
+                    }
                 }
             }
         }
@@ -1236,5 +1184,6 @@ class RequestsDialogState {
     var issueItemsInput by mutableStateOf<Map<String, Int>>(emptyMap())
     var pendingPartialReturnRequest by mutableStateOf<Request?>(null)
     var returnItemsInput by mutableStateOf<Map<String, Int>>(emptyMap())
+    var returnOutcomesInput by mutableStateOf<Map<String, ReturnOutcome>>(emptyMap())
     var selectedRequestForDetail by mutableStateOf<Request?>(null)
 }

@@ -13,17 +13,20 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.iiitnr.inventoryapp.data.models.Component
 import com.iiitnr.inventoryapp.data.models.RequestItem
+import com.iiitnr.inventoryapp.data.models.RequestStatus
 import com.iiitnr.inventoryapp.ui.components.components.ComponentImage
 import com.iiitnr.inventoryapp.ui.theme.AppTheme
 
 @Composable
 fun RequestItemRow(
     item: RequestItem,
+    status: RequestStatus,
     modifier: Modifier = Modifier,
 ) {
     val itemName = item.component?.name ?: item.componentId ?: "Unknown Component"
@@ -42,12 +45,7 @@ fun RequestItemRow(
             MaterialTheme.colorScheme.primary
         }
 
-    val displayQuantity =
-        when {
-            issuedQty == 0 && returnedQty == 0 -> "$requestedQty"
-            requestedQty == issuedQty -> "$requestedQty / $returnedQty"
-            else -> "$requestedQty / $issuedQty / $returnedQty"
-        }
+    val displayQuantity = itemQuantityLabel(status, item)
 
     Row(
         modifier = modifier.fillMaxWidth().padding(vertical = 2.dp),
@@ -67,10 +65,14 @@ fun RequestItemRow(
                 text = itemName,
                 style = MaterialTheme.typography.bodyMedium,
                 fontWeight = FontWeight.Medium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f).padding(end = 8.dp),
             )
 
             Text(
                 text = displayQuantity,
+                maxLines = 1,
                 style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp),
                 fontWeight = FontWeight.Bold,
                 color = quantityColor,
@@ -137,9 +139,9 @@ fun RequestItemRowPreview() {
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
                 Text("Example Request", style = MaterialTheme.typography.titleSmall)
-                RequestItemRow(item = pendingItem)
-                RequestItemRow(item = fullyIssuedItem)
-                RequestItemRow(item = partialItem)
+                RequestItemRow(item = pendingItem, status = RequestStatus.PENDING)
+                RequestItemRow(item = fullyIssuedItem, status = RequestStatus.PARTIALLY_RETURNED)
+                RequestItemRow(item = partialItem, status = RequestStatus.PARTIALLY_RETURNED)
             }
         }
     }

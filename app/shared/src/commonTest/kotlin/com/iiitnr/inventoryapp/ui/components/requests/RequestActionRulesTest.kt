@@ -32,6 +32,31 @@ class RequestActionRulesTest {
     }
 
     @Test
+    fun cannotReturnWhenThereAreNoItems() {
+        assertFalse(canReturnItems(emptyMap()))
+    }
+
+    @Test
+    fun cannotReturnWhenEveryQuantityIsZero() {
+        assertFalse(canReturnItems(mapOf("a" to 0, "b" to 0)))
+    }
+
+    @Test
+    fun cannotReturnWhenOnlyNegativeQuantitiesRemain() {
+        assertFalse(canReturnItems(mapOf("a" to -1, "b" to 0)))
+    }
+
+    @Test
+    fun canReturnWhenOneItemIsPositive() {
+        assertTrue(canReturnItems(mapOf("a" to 0, "b" to 2)))
+    }
+
+    @Test
+    fun canReturnWhenEveryItemIsPositive() {
+        assertTrue(canReturnItems(mapOf("a" to 1, "b" to 3)))
+    }
+
+    @Test
     fun rejectingAnApprovedRequestNeedsAReason() {
         assertTrue(requiresRejectionReason(RequestStatus.APPROVED))
     }

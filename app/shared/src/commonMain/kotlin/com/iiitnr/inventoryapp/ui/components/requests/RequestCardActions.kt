@@ -250,10 +250,10 @@ private fun ExpiredRequestActions(
     onShowQr: ((Request) -> Unit)?,
 ) {
     val totalOutstanding =
-        request.items.sumOf { (it.fulfilledQuantity - it.returnedQuantity).coerceAtLeast(0) }
+        request.items.sumOf { it.outstandingQuantity }
     val totalHeld =
         request.items.sumOf {
-            (it.fulfilledQuantity - it.returnedQuantity - it.writtenOffQuantity).coerceAtLeast(0)
+            (it.outstandingQuantity - it.writtenOffQuantity).coerceAtLeast(0)
         }
     val isReclaim = totalOutstanding > 0 && totalHeld == 0
 
@@ -283,7 +283,7 @@ private fun RequestLifecycleActionRow(
     showRenew: Boolean = true,
     qrContentDescription: String = "Show QR for LA to scan when returning items",
 ) {
-    val hasReturnableItems = request.items.any { it.fulfilledQuantity - it.returnedQuantity > 0 }
+    val hasReturnableItems = request.items.any { it.outstandingQuantity > 0 }
 
     Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         if (showRenew && !isFaculty && onRequestRenew != null) {
