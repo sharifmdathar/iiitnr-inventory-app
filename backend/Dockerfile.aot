@@ -1,0 +1,26 @@
+FROM docker.io/oven/bun:1.5.0-slim AS deps
+WORKDIR /app
+COPY package.json bun.lock ./
+RUN bun install --frozen-lockfile --production
+RUN mkdir -p /app/uploads/images && chown -R 65532:65532 /app/uploads
+
+FROM docker.io/oven/bun:1.5.0-slim AS build
+WORKDIR /app
+COPY --from=deps /app/node_modules ./node_modules
+COPY package.json bun.lock ./
+COPY src ./src
+RUN bun compile --outfile=dist/server src/server.ts
+
+FROM docker.io/oven/bun:1.5.0-distroless AS runner
+WORKDIR /app
+ENV NODE_ENV=production
+ENV SERVER_BIN=/app/server
+COPY --from=deps --chown=65532:65532 /app/node_modules ./node_modules
+COPY --from=deps --chown=65532:65532 /app/uploads      ./uploads
+COPY --from=build --chown=65532:65532 /app/dist/server  ./server
+COPY --chown=65532:65532 src         ./src
+COPY --chown=65532:65532 scripts     ./scripts
+COPY --chown=65532:65532 VERSION entrypoint.ts ./
+EXPOSE 4000
+USER 65532:65532
+ENTRYPOINT ["/usr/local/bin/bun", "run", "entrypoint.ts"]

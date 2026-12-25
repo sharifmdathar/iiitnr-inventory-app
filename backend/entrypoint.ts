@@ -47,7 +47,8 @@ if (!skipSeed) {
   }
 }
 
-const server = Bun.spawn(['bun', 'run', 'src/server.ts'], {
+const serverBin = process.env.SERVER_BIN;
+const server = Bun.spawn(serverBin ? [serverBin] : ['bun', 'run', 'src/server.ts'], {
   stdio: ['inherit', 'inherit', 'inherit'],
 });
 
