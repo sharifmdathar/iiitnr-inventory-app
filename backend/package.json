@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "bun run migrate && bun --watch src/server.ts",
     "build": "bun check",
-    "compile:server": "bun compile --outfile=dist/server src/server.ts",
+    "compile:server": "bun compile --trim --outfile=dist/server src/cli.ts",
     "bench:compile": "bun run scripts/bench-compile.ts",
     "start": "bun run migrate && bun run src/server.ts",
     "lint": "bun lint --no-script \"src/**/*.ts\" \"scripts/**/*.ts\"",

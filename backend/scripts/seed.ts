@@ -8,7 +8,7 @@ function isPlaceholderPassword(password: string): boolean {
   return normalized === 'change_me' || normalized === 'change-me' || normalized === 'changeme';
 }
 
-async function main() {
+async function seedAdmin() {
   const adminEmail = (process.env.ADMIN_EMAIL?.trim() || 'admin@test.com').toLowerCase();
   const configuredPassword = process.env.ADMIN_PASSWORD;
   const adminName = process.env.ADMIN_NAME?.trim() || 'Test Admin';
@@ -62,11 +62,18 @@ async function main() {
   }
 }
 
-main()
-  .catch((e) => {
+export async function runSeed(options: { closePool?: boolean } = {}): Promise<void> {
+  const { closePool = true } = options;
+  try {
+    await seedAdmin();
+  } finally {
+    if (closePool) await pool.end();
+  }
+}
+
+if (import.meta.main) {
+  runSeed().catch((e) => {
     console.error('❌ Error seeding database:', e);
     process.exitCode = 1;
-  })
-  .finally(async () => {
-    await pool.end();
   });
+}
