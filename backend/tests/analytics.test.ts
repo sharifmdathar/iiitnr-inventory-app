@@ -1026,6 +1026,49 @@ describe('GET /analytics/loans', () => {
   });
 });
 
+describe('analytics window boundaries', () => {
+  const DAY_MS = 24 * 60 * 60 * 1000;
+  const MAX_WINDOW_DAYS = 1825;
+  const endpoints = [
+    '/analytics/summary',
+    '/analytics/demand',
+    '/analytics/restock',
+    '/analytics/restock/export/csv',
+    '/analytics/loans?state=active',
+    '/analytics/utilisation',
+  ];
+
+  const withWindow = (endpoint: string, from: Date, to: Date) => {
+    const separator = endpoint.includes('?') ? '&' : '?';
+    return `${endpoint}${separator}from=${encodeURIComponent(from.toISOString())}&to=${encodeURIComponent(to.toISOString())}`;
+  };
+
+  test('all analytics endpoints accept fractional, zero-length, and maximum windows', async () => {
+    await seedSummaryFixtures();
+    const to = new Date();
+    const windows = [
+      new Date(to.getTime() - 30 * DAY_MS + 1234),
+      to,
+      new Date(to.getTime() - MAX_WINDOW_DAYS * DAY_MS),
+    ];
+
+    for (const from of windows) {
+      for (const endpoint of endpoints) {
+        const res = await get(withWindow(endpoint, from, to), adminToken);
+        expect(res.statusCode).toBe(200);
+      }
+    }
+  });
+
+  test('rejects a window one millisecond over the maximum', async () => {
+    const to = new Date();
+    const from = new Date(to.getTime() - MAX_WINDOW_DAYS * DAY_MS - 1);
+    const res = await get(withWindow('/analytics/summary', from, to), adminToken);
+
+    expect(res.statusCode).toBe(400);
+  });
+});
+
 // Every other fixture in this file inserts rows directly, bypassing the
 // reservation model entirely — which is how the restock/low-stock bug this
 // suite exists to catch slipped through in the first place. This one drives
