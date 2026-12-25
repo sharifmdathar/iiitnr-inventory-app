@@ -1,7 +1,6 @@
 import './test-setup.js';
 
 import { describe, test, expect, beforeAll, afterAll, beforeEach } from 'bun:test';
-import { randomUUID } from 'node:crypto';
 import { buildApp } from '../src/app.js';
 import {
   createComponent,
@@ -45,7 +44,7 @@ beforeAll(async () => {
   app = await buildApp();
   await deleteAllData();
 
-  const suffix = randomUUID();
+  const suffix = crypto.randomUUID();
   const admin = await createUser({
     email: `analytics-admin_${suffix}@example.com`,
     role: UserRole.ADMIN,

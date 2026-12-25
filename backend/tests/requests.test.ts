@@ -2,7 +2,6 @@ import './test-setup.js';
 
 import { describe, test, beforeAll, afterAll, beforeEach, afterEach } from 'bun:test';
 import assert from 'node:assert/strict';
-import { randomUUID } from 'node:crypto';
 import { eq } from 'drizzle-orm';
 import { buildApp } from '../src/app.js';
 import { db } from '../src/drizzle/db.js';
@@ -44,7 +43,7 @@ const requestStatus = {
 beforeAll(async () => {
   app = await buildApp();
 
-  const suffix = randomUUID();
+  const suffix = crypto.randomUUID();
   const passwordHash = await Bun.password.hash('password123', { algorithm: 'bcrypt', cost: 12 });
 
   const adminUser = await createUser({
@@ -400,7 +399,7 @@ describe('Request API', () => {
     test('returns 404 when the request does not exist', async () => {
       const response = await app.inject({
         method: 'POST',
-        url: `/requests/${randomUUID()}/merge`,
+        url: `/requests/${crypto.randomUUID()}/merge`,
         headers: { authorization: `Bearer ${studentToken}` },
         payload: { items: [{ componentId: 'component-1', quantity: 1 }] },
       });
@@ -637,7 +636,7 @@ describe('Request API', () => {
       createdComponentIds.push(component.id);
 
       const otherUser = await createUser({
-        email: `other_${crypto.randomUUID()}@example.com`,
+        email: `other_${crypto.crypto.randomUUID()}@example.com`,
         passwordHash: 'hash',
         name: 'Other User',
         role: UserRole.STUDENT,
@@ -707,7 +706,7 @@ describe('Request API', () => {
       createdComponentIds.push(item.id);
 
       const otherUser = await createUser({
-        email: `other_${crypto.randomUUID()}@example.com`,
+        email: `other_${crypto.crypto.randomUUID()}@example.com`,
         passwordHash: 'hash',
         name: 'Other User',
         role: UserRole.STUDENT,
@@ -1019,7 +1018,7 @@ describe('Request API', () => {
       });
 
       const otherFaculty = await createUser({
-        email: `other_faculty_${crypto.randomUUID()}@example.com`,
+        email: `other_faculty_${crypto.crypto.randomUUID()}@example.com`,
         passwordHash: 'hash',
         name: 'Other Faculty',
         role: UserRole.FACULTY,
@@ -1216,7 +1215,7 @@ describe('Request API', () => {
       createdComponentIds.push(item.id);
 
       const otherFaculty = await createUser({
-        email: `other_faculty_${crypto.randomUUID()}@example.com`,
+        email: `other_faculty_${crypto.crypto.randomUUID()}@example.com`,
         passwordHash: 'hash',
         name: 'Other Faculty',
         role: UserRole.FACULTY,
@@ -1425,7 +1424,7 @@ describe('Request API', () => {
         headers: { authorization: `Bearer ${adminToken}` },
         payload: {
           status: 'ISSUED',
-          issueItems: [{ componentId: crypto.randomUUID(), quantity: 1 }],
+          issueItems: [{ componentId: crypto.crypto.randomUUID(), quantity: 1 }],
         },
       });
 
@@ -2418,7 +2417,7 @@ describe('Request API', () => {
 
   describe('OTP Generation & Lookup', () => {
     test('generateRequestOtp creates a 4-digit numeric OTP and returns expiration', () => {
-      const requestId = randomUUID();
+      const requestId = crypto.randomUUID();
       const res = RequestService.generateRequestOtp(requestId);
 
       assert.ok(res.otp);
@@ -2492,7 +2491,7 @@ describe('Request API', () => {
       });
 
       const outsider = await createUser({
-        email: `outsider_${randomUUID()}@example.com`,
+        email: `outsider_${crypto.randomUUID()}@example.com`,
         passwordHash: await Bun.password.hash('password123', { algorithm: 'bcrypt', cost: 12 }),
         name: 'Outsider',
         role: UserRole.STUDENT,
@@ -2520,7 +2519,7 @@ describe('Request API', () => {
 
     test('repeated wrong OTP guesses lock the user out', async () => {
       const guesser = await createUser({
-        email: `guesser_${randomUUID()}@example.com`,
+        email: `guesser_${crypto.randomUUID()}@example.com`,
         passwordHash: await Bun.password.hash('password123', { algorithm: 'bcrypt', cost: 12 }),
         name: 'Guesser',
         role: UserRole.STUDENT,
@@ -2550,13 +2549,13 @@ describe('Request API', () => {
     });
 
     test('consumeOtp and invalidateOtpForRequest clear the mapping', () => {
-      const reqId = randomUUID();
+      const reqId = crypto.randomUUID();
       const res = RequestService.generateRequestOtp(reqId);
 
       assert.equal(RequestService.consumeOtp(res.otp), reqId);
       assert.equal(RequestService.consumeOtp(res.otp), null);
 
-      const reqId2 = randomUUID();
+      const reqId2 = crypto.randomUUID();
       const res2 = RequestService.generateRequestOtp(reqId2);
       RequestService.invalidateOtpForRequest(reqId2);
       assert.equal(RequestService.consumeOtp(res2.otp), null);
@@ -3153,7 +3152,7 @@ describe('Stock reservation', () => {
 
   async function makeComponent(name: string, totalQuantity: number, availableQuantity?: number) {
     const item = await createComponent({
-      name: `${name} ${randomUUID()}`,
+      name: `${name} ${crypto.randomUUID()}`,
       totalQuantity,
       availableQuantity: availableQuantity ?? totalQuantity,
     });
@@ -3166,7 +3165,11 @@ describe('Stock reservation', () => {
       method: 'POST',
       url: '/requests',
       headers: bearer(token),
-      payload: { items, targetFacultyId: facultyId, projectTitle: `Reserve ${randomUUID()}` },
+      payload: {
+        items,
+        targetFacultyId: facultyId,
+        projectTitle: `Reserve ${crypto.randomUUID()}`,
+      },
     });
   }
 
@@ -3189,7 +3192,7 @@ describe('Stock reservation', () => {
 
   beforeAll(async () => {
     const la = await createUser({
-      email: `la_${randomUUID()}@example.com`,
+      email: `la_${crypto.randomUUID()}@example.com`,
       passwordHash: await Bun.password.hash('password123', { algorithm: 'bcrypt', cost: 12 }),
       name: 'LA User',
       role: UserRole.LA,
@@ -3362,7 +3365,7 @@ describe('Stock reservation', () => {
 
     const response = await update(id, adminToken, {
       status: 'ISSUED',
-      issueItems: [{ componentId: randomUUID(), quantity: 1 }],
+      issueItems: [{ componentId: crypto.randomUUID(), quantity: 1 }],
     });
 
     assert.equal(response.statusCode, 400);

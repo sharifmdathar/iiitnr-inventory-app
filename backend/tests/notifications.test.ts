@@ -2,7 +2,6 @@ import './test-setup.js';
 
 import { describe, test, beforeAll, afterAll, beforeEach } from 'bun:test';
 import assert from 'node:assert/strict';
-import { randomUUID } from 'node:crypto';
 import { buildApp } from '../src/app.js';
 import { eq } from 'drizzle-orm';
 import { db } from '../src/drizzle/db.js';
@@ -51,7 +50,7 @@ async function listNotifications(token: string) {
 beforeAll(async () => {
   app = await buildApp();
 
-  const suffix = randomUUID();
+  const suffix = crypto.randomUUID();
   const passwordHash = 'not-used-for-inject';
 
   const studentUser = await createUser({

@@ -1,4 +1,3 @@
-import { randomBytes } from 'node:crypto';
 import { eq } from 'drizzle-orm';
 import { pool, db } from '../src/drizzle/db.js';
 import { user } from '../src/drizzle/schema.js';
@@ -25,7 +24,9 @@ async function main() {
     }
   }
 
-  const adminPassword = configuredPassword || randomBytes(16).toString('base64url');
+  const adminPassword =
+    configuredPassword ||
+    Buffer.from(crypto.getRandomValues(new Uint8Array(16))).toString('base64url');
 
   console.log('🌱 Seeding database...');
 
