@@ -1,5 +1,4 @@
 import type { FastifyPluginCallback, FastifyRequest, FastifyReply } from 'fastify';
-import { compare, hash } from 'bcryptjs';
 import { OAuth2Client } from 'google-auth-library';
 import { eq } from 'drizzle-orm';
 import { db } from '../drizzle/db.js';
@@ -490,7 +489,7 @@ async function handleRegister(
   }
 
   try {
-    const passwordHash = await hash(password, 12);
+    const passwordHash = await Bun.password.hash(password, { algorithm: 'bcrypt', cost: 12 });
     const created = await createUser({ email, name, passwordHash, role: UserRole.PENDING });
 
     if (!created) {
@@ -544,7 +543,7 @@ async function handleLogin(
     return reply.code(401).send({ error: 'this account uses Google Sign-In' });
   }
 
-  const matches = await compare(password, found.passwordHash);
+  const matches = await Bun.password.verify(password, found.passwordHash);
   if (!matches) {
     recordLoginFailure(throttleKey);
     return reply.code(401).send({ error: 'invalid credentials' });

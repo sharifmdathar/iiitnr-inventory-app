@@ -45,8 +45,7 @@ beforeAll(async () => {
   app = await buildApp();
 
   const suffix = randomUUID();
-  const { hash } = await import('bcryptjs');
-  const passwordHash = await hash('password123', 12);
+  const passwordHash = await Bun.password.hash('password123', { algorithm: 'bcrypt', cost: 12 });
 
   const adminUser = await createUser({
     email: `admin_${suffix}@example.com`,
@@ -2492,10 +2491,9 @@ describe('Request API', () => {
         items: [{ componentId: item.id, quantity: 1 }],
       });
 
-      const { hash } = await import('bcryptjs');
       const outsider = await createUser({
         email: `outsider_${randomUUID()}@example.com`,
-        passwordHash: await hash('password123', 12),
+        passwordHash: await Bun.password.hash('password123', { algorithm: 'bcrypt', cost: 12 }),
         name: 'Outsider',
         role: UserRole.STUDENT,
       });
@@ -2521,10 +2519,9 @@ describe('Request API', () => {
     });
 
     test('repeated wrong OTP guesses lock the user out', async () => {
-      const { hash } = await import('bcryptjs');
       const guesser = await createUser({
         email: `guesser_${randomUUID()}@example.com`,
-        passwordHash: await hash('password123', 12),
+        passwordHash: await Bun.password.hash('password123', { algorithm: 'bcrypt', cost: 12 }),
         name: 'Guesser',
         role: UserRole.STUDENT,
       });
@@ -3191,10 +3188,9 @@ describe('Stock reservation', () => {
   }
 
   beforeAll(async () => {
-    const { hash } = await import('bcryptjs');
     const la = await createUser({
       email: `la_${randomUUID()}@example.com`,
-      passwordHash: await hash('password123', 12),
+      passwordHash: await Bun.password.hash('password123', { algorithm: 'bcrypt', cost: 12 }),
       name: 'LA User',
       role: UserRole.LA,
     });

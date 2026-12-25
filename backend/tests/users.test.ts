@@ -21,8 +21,7 @@ const otherUserIds: string[] = [];
 beforeAll(async () => {
   app = await buildApp();
 
-  const { hash } = await import('bcryptjs');
-  const passwordHash = await hash('password123', 12);
+  const passwordHash = await Bun.password.hash('password123', { algorithm: 'bcrypt', cost: 12 });
 
   const adminUser = await createUser({
     email: `admin_users_${crypto.randomUUID()}@example.com`,
@@ -89,8 +88,10 @@ describe('User Management API', () => {
 
     test('filters users by search query (name)', async () => {
       const searchEmail = `admin_users_${crypto.randomUUID()}@example.com`;
-      const { hash } = await import('bcryptjs');
-      const passwordHash = await hash('password123', 12);
+      const passwordHash = await Bun.password.hash('password123', {
+        algorithm: 'bcrypt',
+        cost: 12,
+      });
       const targetUser = await createUser({
         email: searchEmail,
         passwordHash,
@@ -113,8 +114,10 @@ describe('User Management API', () => {
 
     test('filters users by search query (email)', async () => {
       const searchEmail = `exact_${crypto.randomUUID()}@example.com`;
-      const { hash } = await import('bcryptjs');
-      const passwordHash = await hash('password123', 12);
+      const passwordHash = await Bun.password.hash('password123', {
+        algorithm: 'bcrypt',
+        cost: 12,
+      });
       const targetUser = await createUser({
         email: searchEmail,
         passwordHash,
@@ -421,8 +424,7 @@ describe('GET /admin/users role filter', () => {
   const auth = () => ({ authorization: 'Bearer ' + adminToken });
 
   beforeAll(async () => {
-    const { hash } = await import('bcryptjs');
-    const passwordHash = await hash('password123', 12);
+    const passwordHash = await Bun.password.hash('password123', { algorithm: 'bcrypt', cost: 12 });
     const seed = [
       [UserRole.FACULTY, 'A'],
       [UserRole.FACULTY, 'B'],

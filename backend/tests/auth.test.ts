@@ -144,8 +144,10 @@ describe('Authentication API', () => {
 
     test('returns 401 for incorrect password', async () => {
       const email = `wrongpass_${crypto.randomUUID()}@example.com`;
-      const { hash } = await import('bcryptjs');
-      const passwordHash = await hash('correctpassword', 12);
+      const passwordHash = await Bun.password.hash('correctpassword', {
+        algorithm: 'bcrypt',
+        cost: 12,
+      });
       const now = new Date().toISOString();
 
       const [created] = await db
@@ -206,8 +208,10 @@ describe('Authentication API', () => {
 
     test('refuses password login for an account linked to Google', async () => {
       const email = `linked_${crypto.randomUUID()}@example.com`;
-      const { hash } = await import('bcryptjs');
-      const passwordHash = await hash('correctpassword', 12);
+      const passwordHash = await Bun.password.hash('correctpassword', {
+        algorithm: 'bcrypt',
+        cost: 12,
+      });
       const now = new Date().toISOString();
 
       // A linked account must not keep a usable password, even if a stale hash
@@ -242,8 +246,10 @@ describe('Authentication API', () => {
 
     test('throttles repeated failures for the same account', async () => {
       const email = `throttle_${crypto.randomUUID()}@example.com`;
-      const { hash } = await import('bcryptjs');
-      const passwordHash = await hash('correctpassword', 12);
+      const passwordHash = await Bun.password.hash('correctpassword', {
+        algorithm: 'bcrypt',
+        cost: 12,
+      });
       const now = new Date().toISOString();
 
       const [created] = await db
@@ -354,8 +360,10 @@ describe('Authentication API', () => {
   describe('Google account linking', () => {
     test('clears an existing password when Google is linked to the account', async () => {
       const email = `prelink_${crypto.randomUUID()}@iiitnr.edu.in`;
-      const { hash } = await import('bcryptjs');
-      const passwordHash = await hash('attackerpassword', 12);
+      const passwordHash = await Bun.password.hash('attackerpassword', {
+        algorithm: 'bcrypt',
+        cost: 12,
+      });
       const now = new Date().toISOString();
 
       const [created] = await db

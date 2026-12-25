@@ -25,8 +25,7 @@ let adminUserId: string;
 beforeAll(async () => {
   app = await buildApp();
 
-  const { hash } = await import('bcryptjs');
-  const passwordHash = await hash('password123', 12);
+  const passwordHash = await Bun.password.hash('password123', { algorithm: 'bcrypt', cost: 12 });
 
   const adminUser = await createUser({
     email: `image_admin_${crypto.randomUUID()}@example.com`,
@@ -321,8 +320,7 @@ describe('Component image authorization', () => {
   let taUserId: string;
 
   beforeAll(async () => {
-    const { hash } = await import('bcryptjs');
-    const passwordHash = await hash('password123', 12);
+    const passwordHash = await Bun.password.hash('password123', { algorithm: 'bcrypt', cost: 12 });
 
     const studentUser = await createUser({
       email: `image_student_${crypto.randomUUID()}@example.com`,

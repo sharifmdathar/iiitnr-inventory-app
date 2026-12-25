@@ -2,7 +2,6 @@ import './test-setup.js';
 
 import { describe, test, beforeAll, afterAll } from 'bun:test';
 import assert from 'node:assert/strict';
-import { hash } from 'bcryptjs';
 import { buildApp } from '../src/app.js';
 import { createUser, deleteUsers, UserRole } from './helpers.js';
 
@@ -21,7 +20,7 @@ beforeAll(async () => {
   app = await buildApp();
   const user = await createUser({
     email: `cookie_origin_${crypto.randomUUID()}@example.com`,
-    passwordHash: await hash('password123', 12),
+    passwordHash: await Bun.password.hash('password123', { algorithm: 'bcrypt', cost: 12 }),
     role: UserRole.ADMIN,
   });
   createdUserIds.push(user.id);
@@ -41,7 +40,7 @@ async function sessionCookie(): Promise<string> {
   const email = `cookie_origin_${crypto.randomUUID()}@example.com`;
   const created = await createUser({
     email,
-    passwordHash: await hash('password123', 12),
+    passwordHash: await Bun.password.hash('password123', { algorithm: 'bcrypt', cost: 12 }),
     role: UserRole.ADMIN,
   });
   createdUserIds.push(created.id);
