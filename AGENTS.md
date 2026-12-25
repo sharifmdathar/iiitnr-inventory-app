@@ -40,7 +40,7 @@ Last reviewed: 2026-12-08.
 - `just check-ui` — required when touching `app/shared/` UI: compiles the
   desktop, shared/web WasmJs and Android targets and reruns JVM tests.
 - `just fmt` / `just fmt-check` — format or verify formatting.
-- `just lint-fix` — auto-fix eslint and Kotlin formatting.
+- `just lint-fix` — auto-fix backend lint and Kotlin formatting.
 
 ## Boundaries
 

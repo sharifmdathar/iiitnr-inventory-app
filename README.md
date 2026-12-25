@@ -405,7 +405,7 @@ If you have `just` runner installed, you can use the following shortcuts from th
 | `just desk` | Compiles and launches the desktop app locally | Compose Desktop |
 | `just andro` | Builds the debug APK and installs it on the connected device | Compose Android |
 | `just web` | Launches the Kotlin WasmJs web application | Compose Web |
-| `just lint` | Runs eslint on backend and ktlint checks on client | Quality / Checks |
+| `just lint` | Runs Bun lint on backend and ktlint checks on client | Quality / Checks |
 | `just lint-fix` | Formats both backend source files and Kotlin source files | Formatters |
 | `just typecheck` | Validates TypeScript configuration and resolves type-errors | Backend TypeScript |
 | `just fmt` | Prettifies backend and client files | Formatters |
@@ -441,7 +441,7 @@ If you have `just` runner installed, you can use the following shortcuts from th
 
 **Contributing:** see [CONTRIBUTING.md](CONTRIBUTING.md). The short version:
 run `just check` before pushing — it runs every gate CI enforces on a pull
-request (typecheck, eslint, prettier, ktlint, detekt, schema docs, the KMP test
+request (typecheck, lint, format, ktlint, detekt, schema docs, the KMP test
 suite, the Android build, and the backend tests).
 
 ---
