@@ -127,7 +127,9 @@ const LOW_STOCK_COVER_DAYS = 30;
  * which this does not have (tracked separately).
  */
 async function lowStockCount(filters: AnalyticsFilters): Promise<number> {
-  const days = Math.max(windowDays(filters), 1);
+  // Bind whole days: Postgres infers this parameter as an integer because it
+  // multiplies an integer column, and a fractional bound value fails to parse.
+  const days = Math.max(Math.ceil(windowDays(filters)), 1);
   const issued = db
     .select({
       componentId: requestItem.componentId,

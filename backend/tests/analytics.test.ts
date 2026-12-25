@@ -273,6 +273,23 @@ describe('GET /analytics/summary', () => {
     expect(res.json()).toMatchObject({ lowStock: 0 });
   });
 
+  test('low stock accepts a window whose length is fractional days', async () => {
+    await seedSummaryFixtures();
+
+    // `/analytics/summary` commonly gets a from/to pair that is a few
+    // milliseconds short of a whole number of days. The low-stock query must
+    // not bind that fractional value to an integer Postgres parameter.
+    const to = new Date();
+    const from = new Date(to.getTime() - 30 * 24 * 60 * 60 * 1000 + 1234);
+    const res = await get(
+      `/analytics/summary?from=${from.toISOString()}&to=${to.toISOString()}`,
+      adminToken,
+    );
+
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toMatchObject({ lowStock: 1 });
+  });
+
   test('rejects an unknown category and an inverted window', async () => {
     const badCategory = await get('/analytics/summary?category=Nope', adminToken);
     const inverted = await get(
