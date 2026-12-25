@@ -102,14 +102,6 @@ initialise the database container. Not both.
 `GOOGLE_CLIENT_ID` is missing from `backend/.env`. Email/password sign-in
 still works; only Google sign-in is disabled.
 
-### `bun run lint` fails with "typescript-eslint does not support TS 7.0"
-
-A known incompatibility between the installed TypeScript version and
-`typescript-eslint`. It is unrelated to your changes — the same failure happens
-on a clean checkout. Fix it by upgrading `typescript-eslint` to a version that
-supports the installed TypeScript, or by pinning TypeScript to a supported
-major.
-
 ### Requests are not expiring
 
 Expiry is driven by an hourly background sweep inside the backend process
