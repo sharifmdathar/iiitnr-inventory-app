@@ -1,4 +1,3 @@
-import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -24,11 +23,14 @@ function urlForMigrations(rawUrl: string): string {
 function run(command: string, args: string[], description: string, env = process.env): void {
   console.log(`\n▶ ${description}...`);
   try {
-    execFileSync(command, args, {
-      stdio: 'inherit',
+    const result = Bun.spawnSync([command, ...args], {
+      stdio: ['inherit', 'inherit', 'inherit'],
       env: { ...env },
       cwd: BACKEND_DIR,
     });
+    if (result.exitCode !== 0) {
+      throw new Error(`process exited with code ${result.exitCode}`);
+    }
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
     console.error(`\n❌ ${description} failed: ${message}`);

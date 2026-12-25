@@ -1,6 +1,4 @@
 import type { FastifyPluginCallback, FastifyReply, FastifyRequest } from 'fastify';
-import { existsSync, mkdirSync, unlinkSync } from 'node:fs';
-import { readFile, writeFile } from 'node:fs/promises';
 import { join, resolve as pathResolve, sep } from 'node:path';
 import { isAdminOrLA, requireAdminOrLA, requireAuth } from '../middleware/auth.js';
 import {
@@ -72,12 +70,6 @@ function detectImageType(bytes: Buffer): string | null {
   return MAGIC_SIGNATURES.find((signature) => signature.match(bytes))?.type ?? null;
 }
 
-function ensureProofsDir() {
-  if (!existsSync(PROOFS_DIR)) {
-    mkdirSync(PROOFS_DIR, { recursive: true });
-  }
-}
-
 function normalizeUploadPath(base: string, rawName: string): string | null {
   const target = pathResolve(base, rawName);
   if (!target.startsWith(base + sep)) return null;
@@ -89,9 +81,9 @@ function normalizeUploadPath(base: string, rawName: string): string | null {
  * (`/payments/{id}/proof`) via toPaymentDto, so the raw disk layout is
  * never part of the wire format.
  */
-function deleteUploadedFile(target: string): void {
+async function deleteUploadedFile(target: string): Promise<void> {
   try {
-    unlinkSync(target);
+    await Bun.file(target).delete();
   } catch {
     /* file may not exist */
   }
@@ -198,21 +190,20 @@ async function handleSubmit(req: FastifyRequest, reply: FastifyReply) {
     return reply.code(400).send({ error: 'invalid or corrupted image data' });
   }
 
-  ensureProofsDir();
   const filename = `${crypto.randomUUID()}.webp`;
   const safeTarget = normalizeUploadPath(PROOFS_DIR_RESOLVED, filename);
   if (!safeTarget) {
     return reply.code(400).send({ error: 'invalid upload path' });
   }
 
-  await writeFile(safeTarget, processedBuffer);
+  await Bun.write(safeTarget, processedBuffer);
 
   try {
     const updated = await submitPayment(id, userId, normalizedUtr, filename);
     return reply.send({ payment: toPaymentDto(updated) });
   } catch (err) {
     // The payment was not written, so do not leave an orphan proof behind.
-    deleteUploadedFile(safeTarget);
+    await deleteUploadedFile(safeTarget);
     throw err;
   }
 }
@@ -248,7 +239,7 @@ async function handleProof(req: FastifyRequest, reply: FastifyReply) {
     return reply.code(404).send({ error: 'proof not found' });
   }
   try {
-    const bytes = await readFile(target);
+    const bytes = Buffer.from(await Bun.file(target).bytes());
     return reply
       .code(200)
       .header('content-type', 'image/webp')

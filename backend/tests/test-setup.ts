@@ -1,5 +1,3 @@
-import { execSync } from 'node:child_process';
-
 process.env.NODE_ENV = 'test';
 process.env.JWT_SECRET = process.env.JWT_SECRET ?? 'test-secret';
 process.env.UPI_VPA = process.env.UPI_VPA ?? 'test@upi';
@@ -54,8 +52,8 @@ if (!dbUrlForMigrations) {
 }
 
 try {
-  execSync('bun run tests/db-prepare.ts', {
-    stdio: 'inherit',
+  const result = Bun.spawnSync(['bun', 'run', 'tests/db-prepare.ts'], {
+    stdio: ['inherit', 'inherit', 'inherit'],
     env: {
       ...process.env,
       NODE_ENV: 'test',
@@ -64,6 +62,9 @@ try {
     },
     timeout: 120_000,
   });
+  if (result.exitCode !== 0) {
+    throw new Error(`db-prepare exited with code ${result.exitCode}`);
+  }
 } catch (err) {
   console.error('❌ Failed to prepare the test database.', err);
   throw err;

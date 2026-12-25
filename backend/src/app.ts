@@ -1,4 +1,3 @@
-import fs from 'node:fs';
 import { join } from 'node:path';
 import Fastify, { LogController } from 'fastify';
 import type { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
@@ -309,17 +308,17 @@ function handleRootRoute() {
   return { message: 'IIITNR Inventory App Backend' };
 }
 
-const APP_VERSION: string = (() => {
+const APP_VERSION: string = await (async () => {
   for (const candidate of ['./VERSION', '../VERSION']) {
     try {
-      const value = fs.readFileSync(candidate, 'utf-8').trim();
+      const value = (await Bun.file(candidate).text()).trim();
       if (value) return value;
     } catch {
       /* try next */
     }
   }
   try {
-    const pkg = JSON.parse(fs.readFileSync('./package.json', 'utf-8'));
+    const pkg = await Bun.file('./package.json').json();
     return typeof pkg.version === 'string' ? pkg.version : 'unknown';
   } catch {
     return 'unknown';

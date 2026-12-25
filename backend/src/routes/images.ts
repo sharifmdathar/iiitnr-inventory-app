@@ -7,8 +7,6 @@ import { requireStaffForLab } from '../services/lab-scope.js';
 import { AuditActionType } from '../utils/enums.js';
 import { DomainError } from '../utils/errors.js';
 import { logAudit, getUserIdFromRequest } from '../utils/audit.js';
-import { existsSync, mkdirSync, unlinkSync } from 'node:fs';
-import { writeFile } from 'node:fs/promises';
 import { join, resolve as pathResolve, sep } from 'node:path';
 
 const UPLOADS_DIR = join(process.cwd(), 'uploads', 'images');
@@ -56,12 +54,6 @@ function detectImageType(bytes: Buffer): string | null {
   return MAGIC_SIGNATURES.find((s) => s.match(bytes))?.type ?? null;
 }
 
-function ensureUploadsDir() {
-  if (!existsSync(UPLOADS_DIR)) {
-    mkdirSync(UPLOADS_DIR, { recursive: true });
-  }
-}
-
 function normalizeUploadPath(base: string, rawName: string): string | null {
   const target = pathResolve(base, rawName);
   if (!target.startsWith(base + sep)) return null;
@@ -74,14 +66,14 @@ function getPublicUrl(req: FastifyRequest, filename: string): string {
   return `${protocol}://${host}/api/uploads/images/${filename}`;
 }
 
-function deleteFileIfLocal(imageUrl: string | null | undefined): void {
+async function deleteFileIfLocal(imageUrl: string | null | undefined): Promise<void> {
   if (!imageUrl?.includes('/uploads/images/')) return;
   const oldFilename = imageUrl.split('/').pop();
   if (oldFilename) {
     const safeTarget = normalizeUploadPath(UPLOADS_DIR_RESOLVED, oldFilename);
     if (!safeTarget) return;
     try {
-      unlinkSync(safeTarget);
+      await Bun.file(safeTarget).delete();
     } catch {
       /* file may not exist */
     }
@@ -97,8 +89,6 @@ async function handleUploadComponentImage(
   if (!id) {
     return reply.code(400).send({ error: 'component id is required' });
   }
-
-  ensureUploadsDir();
 
   try {
     const existing = await db.query.component.findFirst({
@@ -162,9 +152,9 @@ async function handleUploadComponentImage(
     if (!safeTarget) {
       return reply.code(400).send({ error: 'invalid upload path' });
     }
-    await writeFile(safeTarget, processedBuffer);
+    await Bun.write(safeTarget, processedBuffer);
 
-    deleteFileIfLocal(existing.imageUrl);
+    await deleteFileIfLocal(existing.imageUrl);
 
     const publicUrl = getPublicUrl(req, filename);
 
@@ -226,7 +216,7 @@ async function handleDeleteComponentImage(
       return reply.code(400).send({ error: 'component has no image' });
     }
 
-    deleteFileIfLocal(existing.imageUrl);
+    await deleteFileIfLocal(existing.imageUrl);
 
     const [updated] = await db
       .update(component)
