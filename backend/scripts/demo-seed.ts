@@ -1,4 +1,3 @@
-import 'dotenv/config';
 import { pool } from '../src/drizzle/db.js';
 import { isDemoMode } from '../src/demo/config.js';
 import { ensureDemoData, getDemoStatus, resetDemoData } from '../src/demo/reset.js';

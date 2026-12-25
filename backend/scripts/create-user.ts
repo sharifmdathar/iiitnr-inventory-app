@@ -1,4 +1,3 @@
-import 'dotenv/config';
 import { readFileSync } from 'node:fs';
 import { eq } from 'drizzle-orm';
 import { hash } from 'bcryptjs';

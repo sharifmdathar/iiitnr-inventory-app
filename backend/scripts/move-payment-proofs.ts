@@ -1,4 +1,3 @@
-import 'dotenv/config';
 import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { eq, isNotNull } from 'drizzle-orm';

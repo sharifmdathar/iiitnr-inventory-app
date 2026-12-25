@@ -1,4 +1,3 @@
-import 'dotenv/config';
 import { pool, db } from './drizzle/db.js';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';

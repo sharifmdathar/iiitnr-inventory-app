@@ -1,4 +1,3 @@
-import 'dotenv/config';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Pool } from 'pg';
