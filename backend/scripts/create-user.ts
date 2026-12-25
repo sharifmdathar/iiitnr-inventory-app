@@ -1,4 +1,3 @@
-import { readFileSync } from 'node:fs';
 import { eq } from 'drizzle-orm';
 import { db, pool } from '../src/drizzle/db.js';
 import { user } from '../src/drizzle/schema.js';
@@ -23,16 +22,16 @@ function getArg(name: string): string | undefined {
   return undefined;
 }
 
-function getPassword(): string | undefined {
+async function getPassword(): Promise<string | undefined> {
   if (process.argv.includes('--password-stdin')) {
-    return readFileSync(0, 'utf8').replace(/\r?\n$/, '');
+    return (await Bun.stdin.text()).replace(/\r?\n$/, '');
   }
   return getArg('--password') ?? process.env.CREATE_USER_PASSWORD;
 }
 
 async function main() {
   const email = getArg('--email')?.trim().toLowerCase();
-  const password = getPassword();
+  const password = await getPassword();
   const name = getArg('--name')?.trim() || null;
   const roleRaw = getArg('--role')?.trim()?.toUpperCase();
 

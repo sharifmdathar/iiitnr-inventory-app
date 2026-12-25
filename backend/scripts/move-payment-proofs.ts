@@ -1,4 +1,4 @@
-import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, statSync } from 'node:fs';
+import { mkdirSync, readdirSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { eq, isNotNull } from 'drizzle-orm';
 import { db, pool } from '../src/drizzle/db.js';
@@ -17,9 +17,20 @@ import { payment } from '../src/drizzle/schema.js';
 const OLD_DIR = join(process.cwd(), 'uploads', 'payments');
 const NEW_DIR = join(process.cwd(), 'private-uploads', 'payments');
 
-function filesIdentical(a: string, b: string): boolean {
-  if (statSync(a).size !== statSync(b).size) return false;
-  return readFileSync(a).equals(readFileSync(b));
+async function fileExists(path: string): Promise<boolean> {
+  return Bun.file(path).exists();
+}
+
+async function filesIdentical(a: string, b: string): Promise<boolean> {
+  const fileA = Bun.file(a);
+  const fileB = Bun.file(b);
+  if (fileA.size !== fileB.size) return false;
+  const [bytesA, bytesB] = await Promise.all([fileA.bytes(), fileB.bytes()]);
+  if (bytesA.length !== bytesB.length) return false;
+  for (let i = 0; i < bytesA.length; i++) {
+    if (bytesA[i] !== bytesB[i]) return false;
+  }
+  return true;
 }
 
 async function main() {
@@ -44,8 +55,8 @@ async function main() {
 
       const source = join(OLD_DIR, filename);
       const target = join(NEW_DIR, filename);
-      if (!existsSync(source)) {
-        if (!existsSync(target)) {
+      if (!(await fileExists(source))) {
+        if (!(await fileExists(target))) {
           missing += 1;
           console.warn(
             `  payment ${row.id}: file missing from both folders (${filename}); row left untouched`,
@@ -53,10 +64,10 @@ async function main() {
         }
         continue;
       }
-      if (!existsSync(target)) {
-        copyFileSync(source, target);
+      if (!(await fileExists(target))) {
+        await Bun.write(target, Bun.file(source));
         moved += 1;
-      } else if (!filesIdentical(source, target)) {
+      } else if (!(await filesIdentical(source, target))) {
         conflicts += 1;
         console.warn(
           `  payment ${row.id}: ${target} already exists with different content; not overwriting`,
@@ -68,16 +79,16 @@ async function main() {
     const source = join(OLD_DIR, filename);
     const target = join(NEW_DIR, filename);
 
-    if (existsSync(target)) {
-      if (existsSync(source) && !filesIdentical(source, target)) {
+    if (await fileExists(target)) {
+      if ((await fileExists(source)) && !(await filesIdentical(source, target))) {
         conflicts += 1;
         console.warn(
           `  payment ${row.id}: ${target} already exists with different content than ${source}; row left untouched`,
         );
         continue;
       }
-    } else if (existsSync(source)) {
-      copyFileSync(source, target);
+    } else if (await fileExists(source)) {
+      await Bun.write(target, Bun.file(source));
       moved += 1;
     } else {
       missing += 1;
@@ -93,7 +104,7 @@ async function main() {
 
   // Move any leftover files the database no longer references, so a stray
   // proof never stays publicly servable under uploads/.
-  const leftovers = existsSync(OLD_DIR)
+  const leftovers = (await fileExists(OLD_DIR))
     ? readdirSync(OLD_DIR, { withFileTypes: true })
         .filter((entry) => entry.isFile() && entry.name !== '.gitkeep')
         .map((entry) => entry.name)
@@ -101,9 +112,9 @@ async function main() {
   for (const name of leftovers) {
     const source = join(OLD_DIR, name);
     const target = join(NEW_DIR, name);
-    if (!existsSync(target)) {
-      copyFileSync(source, target);
-    } else if (!filesIdentical(source, target)) {
+    if (!(await fileExists(target))) {
+      await Bun.write(target, Bun.file(source));
+    } else if (!(await filesIdentical(source, target))) {
       conflicts += 1;
       console.warn(`  leftover ${name}: already exists in ${NEW_DIR} with different content`);
     }

@@ -1,4 +1,3 @@
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { getTableConfig } from 'drizzle-orm/pg-core';
@@ -233,13 +232,13 @@ function updateReadmeSnippet(content: string, snippet: string): string {
   return content.slice(0, begin + README_BEGIN.length) + '\n' + snippet + '\n' + content.slice(end);
 }
 
-function main() {
+async function main() {
   const repoRoot = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
   const outPath = join(repoRoot, 'docs', 'schema.md');
   const readmePath = join(repoRoot, 'README.md');
   const content = buildDocument();
   const relations = buildRelationsDiagram();
-  const readme = readFileSync(readmePath, 'utf8');
+  const readme = await Bun.file(readmePath).text();
   let updatedReadme: string;
   try {
     updatedReadme = updateReadmeSnippet(readme, relations);
@@ -252,7 +251,7 @@ function main() {
   if (process.argv.includes('--check')) {
     let current: string;
     try {
-      current = readFileSync(outPath, 'utf8');
+      current = await Bun.file(outPath).text();
     } catch {
       console.error(`❌ ${outPath} is missing. Run: bun run scripts/generate-schema-docs.ts`);
       process.exitCode = 1;
@@ -272,11 +271,10 @@ function main() {
     return;
   }
 
-  mkdirSync(dirname(outPath), { recursive: true });
-  writeFileSync(outPath, content);
-  writeFileSync(readmePath, updatedReadme);
+  await Bun.write(outPath, content);
+  await Bun.write(readmePath, updatedReadme);
   console.log(`✅ Wrote ${outPath}`);
   console.log(`✅ Updated the generated snippet in ${readmePath}`);
 }
 
-main();
+await main();

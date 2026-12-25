@@ -1,4 +1,4 @@
-import { mkdir, unlink, writeFile } from 'node:fs/promises';
+import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { isDemoMode } from './src/demo/config.js';
 
@@ -13,8 +13,8 @@ await mkdir(PRIVATE_PROOFS, { recursive: true });
 // failing after a student has already sent money.
 const probe = join(PRIVATE_PROOFS, '.write-probe');
 try {
-  await writeFile(probe, 'ok');
-  await unlink(probe);
+  await Bun.write(probe, 'ok');
+  await Bun.file(probe).delete();
 } catch (err) {
   console.error(`[entrypoint] ${PRIVATE_PROOFS} is not writable: ${String(err)}`);
   console.error('[entrypoint] mount ./private-uploads and chown it to 65532:65532');
