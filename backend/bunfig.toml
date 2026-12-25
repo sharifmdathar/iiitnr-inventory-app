@@ -1,0 +1,8 @@
+[lint]
+ignorePatterns = ["dist/", "coverage/", "**/*.d.ts", "drizzle/"]
+
+[lint.rules]
+"@typescript-eslint/no-floating-promises" = "warn"
+"@typescript-eslint/no-misused-promises" = "warn"
+"@typescript-eslint/require-await" = "warn"
+"@typescript-eslint/no-unused-vars" = ["warn", { argsIgnorePattern = "^_" }]
