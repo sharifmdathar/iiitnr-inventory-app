@@ -1,5 +1,4 @@
 import { randomBytes } from 'node:crypto';
-import { hash } from 'bcryptjs';
 import { eq } from 'drizzle-orm';
 import { pool, db } from '../src/drizzle/db.js';
 import { user } from '../src/drizzle/schema.js';
@@ -37,7 +36,7 @@ async function main() {
     return;
   }
 
-  const passwordHash = await hash(adminPassword, 12);
+  const passwordHash = await Bun.password.hash(adminPassword, { algorithm: 'bcrypt', cost: 12 });
   const now = new Date().toISOString();
 
   const [admin] = await db

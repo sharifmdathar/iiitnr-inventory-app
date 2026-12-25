@@ -1,6 +1,5 @@
 import { readFileSync } from 'node:fs';
 import { eq } from 'drizzle-orm';
-import { hash } from 'bcryptjs';
 import { db, pool } from '../src/drizzle/db.js';
 import { user } from '../src/drizzle/schema.js';
 import { UserRole } from '../src/utils/enums.js';
@@ -67,7 +66,7 @@ async function main() {
       return;
     }
 
-    const passwordHash = await hash(password, 12);
+    const passwordHash = await Bun.password.hash(password, { algorithm: 'bcrypt', cost: 12 });
     const now = new Date().toISOString();
 
     const [created] = await db

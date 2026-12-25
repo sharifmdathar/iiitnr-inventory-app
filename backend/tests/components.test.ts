@@ -37,8 +37,7 @@ let facultyUserId: string;
 beforeAll(async () => {
   app = await buildApp();
 
-  const { hash } = await import('bcryptjs');
-  const passwordHash = await hash('password123', 12);
+  const passwordHash = await Bun.password.hash('password123', { algorithm: 'bcrypt', cost: 12 });
 
   const adminUser = await createUser({
     email: `admin_${crypto.randomUUID()}@example.com`,

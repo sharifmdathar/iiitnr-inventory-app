@@ -388,8 +388,7 @@ beforeAll(async () => {
   app = await buildApp();
 
   const suffix = randomUUID();
-  const { hash } = await import('bcryptjs');
-  const passwordHash = await hash('password123', 12);
+  const passwordHash = await Bun.password.hash('password123', { algorithm: 'bcrypt', cost: 12 });
 
   const student = await createUser({
     email: `pay_student_${suffix}@example.com`,

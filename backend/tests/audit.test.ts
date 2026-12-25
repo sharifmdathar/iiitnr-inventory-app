@@ -43,8 +43,7 @@ async function getAuditLogs(filters: { userId?: string; entityType?: string; ent
 beforeAll(async () => {
   app = await buildApp();
 
-  const { hash } = await import('bcryptjs');
-  const passwordHash = await hash('password123', 12);
+  const passwordHash = await Bun.password.hash('password123', { algorithm: 'bcrypt', cost: 12 });
 
   const adminUser = await createUser({
     email: `admin_audit_${crypto.randomUUID()}@example.com`,
@@ -199,8 +198,10 @@ describe('Audit Logging', () => {
 
   describe('Authentication Audit Logs', () => {
     test('logs LOGIN action on successful password login', async () => {
-      const { hash } = await import('bcryptjs');
-      const passwordHash = await hash('testpass123', 12);
+      const passwordHash = await Bun.password.hash('testpass123', {
+        algorithm: 'bcrypt',
+        cost: 12,
+      });
       const testUser = await createUser({
         email: `logintest_${crypto.randomUUID()}@example.com`,
         passwordHash,
