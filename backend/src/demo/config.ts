@@ -1,4 +1,3 @@
-import { createHash, timingSafeEqual } from 'node:crypto';
 import { Location, UserRole } from '../utils/enums.js';
 import type { LocationValue, UserRoleValue } from '../utils/enums.js';
 
@@ -99,8 +98,17 @@ export function isDemoResetTokenConfigured(): boolean {
   return demoResetToken().length > 0;
 }
 
-function digest(value: string): Buffer {
-  return createHash('sha256').update(value).digest();
+function digest(value: string): Uint8Array {
+  return new Bun.CryptoHasher('sha256').update(value).digest();
+}
+
+function timingSafeEqual(a: Uint8Array, b: Uint8Array): boolean {
+  if (a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) {
+    diff |= (a[i] ?? 0) ^ (b[i] ?? 0);
+  }
+  return diff === 0;
 }
 
 export function matchesDemoResetToken(candidate: string | undefined): boolean {

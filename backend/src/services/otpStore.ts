@@ -1,5 +1,3 @@
-import { randomInt } from 'node:crypto';
-
 interface OtpEntry {
   requestId: string;
   expiresAt: number;
@@ -33,6 +31,19 @@ export function clearOtpLookupFailures(userId: string): void {
   otpLookupFailures.delete(userId);
 }
 
+function randomFourDigitCode(): string {
+  // Rejection sampling avoids modulo bias while staying on Web Crypto.
+  const range = 9000;
+  const limit = Math.floor(0x1_0000_0000 / range) * range;
+  const value = new Uint32Array(1);
+  let n: number;
+  do {
+    crypto.getRandomValues(value);
+    n = value[0] ?? 0;
+  } while (n >= limit);
+  return (1000 + (n % range)).toString();
+}
+
 export function generateRequestOtp(requestId: string): { otp: string; expiresAt: string } {
   const now = Date.now();
   for (const [code, entry] of otpStore.entries()) {
@@ -52,7 +63,7 @@ export function generateRequestOtp(requestId: string): { otp: string; expiresAt:
 
   let code: string;
   do {
-    code = randomInt(1000, 10000).toString();
+    code = randomFourDigitCode();
   } while (otpStore.has(code));
 
   const expiresAtMs = now + 10 * 60 * 1000;

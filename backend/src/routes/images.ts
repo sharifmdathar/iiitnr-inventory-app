@@ -11,8 +11,6 @@ import { existsSync, mkdirSync, unlinkSync } from 'node:fs';
 import { writeFile } from 'node:fs/promises';
 import { join, resolve as pathResolve, sep } from 'node:path';
 
-import { randomUUID } from 'node:crypto';
-
 const UPLOADS_DIR = join(process.cwd(), 'uploads', 'images');
 const UPLOADS_DIR_RESOLVED = pathResolve(UPLOADS_DIR);
 
@@ -158,7 +156,7 @@ async function handleUploadComponentImage(
       app.log.error(err);
       return reply.code(400).send({ error: 'invalid or corrupted image data' });
     }
-    const filename = `${randomUUID()}.webp`;
+    const filename = `${crypto.randomUUID()}.webp`;
 
     const safeTarget = normalizeUploadPath(UPLOADS_DIR_RESOLVED, filename);
     if (!safeTarget) {

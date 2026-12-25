@@ -2,7 +2,6 @@ import './test-setup.js';
 
 import { describe, test, expect, beforeAll, afterAll, beforeEach } from 'bun:test';
 import assert from 'node:assert/strict';
-import { randomUUID } from 'node:crypto';
 import { eq } from 'drizzle-orm';
 import { buildApp } from '../src/app.js';
 import { db } from '../src/drizzle/db.js';
@@ -54,7 +53,7 @@ async function submit(items: { componentId: string; quantity: number }[], token 
     payload: {
       items,
       targetFacultyId: facultyId,
-      projectTitle: `Lab scope ${randomUUID()}`,
+      projectTitle: `Lab scope ${crypto.randomUUID()}`,
     },
   });
 }
@@ -71,7 +70,7 @@ async function transition(requestId: string, status: string, token: string) {
 beforeAll(async () => {
   app = await buildApp();
 
-  const suffix = randomUUID();
+  const suffix = crypto.randomUUID();
 
   const admin = await createUser({
     email: `scope-admin_${suffix}@example.com`,
@@ -223,7 +222,7 @@ describe('lab scope — components', () => {
       method: 'PUT',
       url: `/components/${iotComponentId}`,
       headers: bearer(laIotToken),
-      payload: { name: `Renamed ${randomUUID()}` },
+      payload: { name: `Renamed ${crypto.randomUUID()}` },
     });
     assert.equal(own.statusCode, 200);
   });
@@ -576,9 +575,9 @@ describe('lab scope — staff fan-out and user management', () => {
 
 describe('lab scope — signup review', () => {
   test('a requested LA lab is stored for a student pending review and grants nothing', async () => {
-    const email = `scope-pending-la_${randomUUID()}@example.com`;
+    const email = `scope-pending-la_${crypto.randomUUID()}@example.com`;
     const created = await findOrCreateGoogleUser(
-      `google-${randomUUID()}`,
+      `google-${crypto.randomUUID()}`,
       email,
       'Pending LA',
       null,
@@ -594,8 +593,8 @@ describe('lab scope — signup review', () => {
 
   test('a lab sent with a non-LA role is ignored', async () => {
     const created = await findOrCreateGoogleUser(
-      `google-${randomUUID()}`,
-      `scope-plain-student_${randomUUID()}@example.com`,
+      `google-${crypto.randomUUID()}`,
+      `scope-plain-student_${crypto.randomUUID()}@example.com`,
       'Plain Student',
       null,
       UserRole.STUDENT as UserRoleValue,
@@ -611,8 +610,8 @@ describe('lab scope — signup', () => {
   test('LA signup requires a lab', async () => {
     await expect(
       findOrCreateGoogleUser(
-        `google-sub-no-lab-${randomUUID()}`,
-        `la-no-lab-${randomUUID()}@iiitnr.edu.in`,
+        `google-sub-no-lab-${crypto.randomUUID()}`,
+        `la-no-lab-${crypto.randomUUID()}@iiitnr.edu.in`,
         'No Lab LA',
         null,
         UserRole.LA,
@@ -622,11 +621,12 @@ describe('lab scope — signup', () => {
 
   test('LA signup with a lab is active in that lab immediately', async () => {
     // Letters-only local part: the signup role is only kept as LA when the email derives it.
-    const email = `${randomUUID()
+    const email = `${crypto
+      .randomUUID()
       .replace(/[^a-z]/g, '')
       .slice(0, 12)}@iiitnr.edu.in`;
     const created = await findOrCreateGoogleUser(
-      `google-sub-with-lab-${randomUUID()}`,
+      `google-sub-with-lab-${crypto.randomUUID()}`,
       email,
       'With Lab LA',
       null,

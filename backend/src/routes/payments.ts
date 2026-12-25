@@ -2,7 +2,6 @@ import type { FastifyPluginCallback, FastifyReply, FastifyRequest } from 'fastif
 import { existsSync, mkdirSync, unlinkSync } from 'node:fs';
 import { readFile, writeFile } from 'node:fs/promises';
 import { join, resolve as pathResolve, sep } from 'node:path';
-import { randomUUID } from 'node:crypto';
 import { isAdminOrLA, requireAdminOrLA, requireAuth } from '../middleware/auth.js';
 import {
   canActorAccessPayment,
@@ -200,7 +199,7 @@ async function handleSubmit(req: FastifyRequest, reply: FastifyReply) {
   }
 
   ensureProofsDir();
-  const filename = `${randomUUID()}.webp`;
+  const filename = `${crypto.randomUUID()}.webp`;
   const safeTarget = normalizeUploadPath(PROOFS_DIR_RESOLVED, filename);
   if (!safeTarget) {
     return reply.code(400).send({ error: 'invalid upload path' });

@@ -2,7 +2,6 @@ import './test-setup.js';
 
 import { afterAll, afterEach, beforeAll, beforeEach, describe, test } from 'bun:test';
 import assert from 'node:assert/strict';
-import { randomUUID } from 'node:crypto';
 import { existsSync, readdirSync, unlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import { and, eq, inArray } from 'drizzle-orm';
@@ -87,11 +86,11 @@ async function seedFine(
   const [row] = await db
     .insert(request)
     .values({
-      id: randomUUID(),
+      id: crypto.randomUUID(),
       userId,
       targetFacultyId: facultyId,
       lab: options.lab ?? Location.IoT_Lab,
-      projectTitle: `Fine ${randomUUID().slice(0, 8)}`,
+      projectTitle: `Fine ${crypto.randomUUID().slice(0, 8)}`,
       status: 'RETURNED',
       createdAt: now,
       updatedAt: now,
@@ -115,7 +114,7 @@ function buildMultipartBody(
     bytes?: Uint8Array;
   }>,
 ) {
-  const boundary = `----iiitnr-${randomUUID()}`;
+  const boundary = `----iiitnr-${crypto.randomUUID()}`;
   const chunks: Buffer[] = [];
 
   for (const part of parts) {
@@ -296,7 +295,7 @@ async function seedCashSubmittedPayment(amounts: number[]) {
  */
 async function seedSubmittedRowDirect(amount: number, utr: string, userId: string = studentId) {
   const nowIso = new Date().toISOString();
-  const paymentId = randomUUID();
+  const paymentId = crypto.randomUUID();
   await db.insert(payment).values({
     id: paymentId,
     userId,
@@ -317,7 +316,7 @@ async function seedPaymentWithStatus(
   const [row] = await db
     .insert(payment)
     .values({
-      id: randomUUID(),
+      id: crypto.randomUUID(),
       userId: studentId,
       amount: 20,
       status,
@@ -332,7 +331,7 @@ async function seedPaymentWithStatus(
   // under test instead of being rejected by the lab-scope guard.
   const fine = await seedFine(studentId, 0, { lab });
   await db.insert(paymentAllocation).values({
-    id: randomUUID(),
+    id: crypto.randomUUID(),
     paymentId: row.id,
     requestId: fine.id,
     amount: 0,
@@ -349,7 +348,7 @@ async function attachAllocationForLab(
 ) {
   const fine = await seedFine(userId, 0, { lab });
   await db.insert(paymentAllocation).values({
-    id: randomUUID(),
+    id: crypto.randomUUID(),
     paymentId,
     requestId: fine.id,
     amount: 0,
@@ -363,7 +362,7 @@ async function seedRequestItem(requestId: string, componentName: string, quantit
   const [createdComponent] = await db
     .insert(component)
     .values({
-      id: randomUUID(),
+      id: crypto.randomUUID(),
       name: componentName,
       totalQuantity: quantity,
       availableQuantity: quantity,
@@ -373,7 +372,7 @@ async function seedRequestItem(requestId: string, componentName: string, quantit
     })
     .returning();
   await db.insert(requestItem).values({
-    id: randomUUID(),
+    id: crypto.randomUUID(),
     requestId,
     componentId: createdComponent.id,
     quantity,
@@ -387,7 +386,7 @@ async function seedRequestItem(requestId: string, componentName: string, quantit
 beforeAll(async () => {
   app = await buildApp();
 
-  const suffix = randomUUID();
+  const suffix = crypto.randomUUID();
   const passwordHash = await Bun.password.hash('password123', { algorithm: 'bcrypt', cost: 12 });
 
   const student = await createUser({
@@ -823,7 +822,7 @@ describe('POST /payments/:id/submit', () => {
       const [seeded] = await db
         .insert(payment)
         .values({
-          id: randomUUID(),
+          id: crypto.randomUUID(),
           userId: studentId,
           amount: 20,
           status,
@@ -1003,7 +1002,7 @@ describe('GET /payments/mine', () => {
     const [seeded] = await db
       .insert(payment)
       .values({
-        id: randomUUID(),
+        id: crypto.randomUUID(),
         userId: studentId,
         amount: 15,
         status: 'REJECTED',
@@ -1027,7 +1026,7 @@ describe('GET /payments/mine', () => {
   test('does NOT return VERIFIED payments', async () => {
     const now = new Date().toISOString();
     await db.insert(payment).values({
-      id: randomUUID(),
+      id: crypto.randomUUID(),
       userId: studentId,
       amount: 25,
       status: 'VERIFIED',
@@ -1048,7 +1047,7 @@ describe('GET /payments/mine', () => {
   test("does NOT return another student's payments", async () => {
     const now = new Date().toISOString();
     await db.insert(payment).values({
-      id: randomUUID(),
+      id: crypto.randomUUID(),
       userId: otherStudentId,
       amount: 30,
       status: 'PENDING',
@@ -1075,7 +1074,7 @@ describe('GET /payments/mine', () => {
       // REJECTED rows: history never counts toward the one-active-per-student
       // rule, so three of them can coexist for ordering checks.
       await db.insert(payment).values({
-        id: randomUUID(),
+        id: crypto.randomUUID(),
         userId: studentId,
         amount,
         status: 'REJECTED',
@@ -1184,7 +1183,7 @@ describe('POST /payments/admin/:id/verify', () => {
   });
 
   test('verifying a missing payment returns 404', async () => {
-    const response = await verify(laToken, randomUUID());
+    const response = await verify(laToken, crypto.randomUUID());
 
     assert.equal(response.statusCode, 404);
     assert.equal(response.json().code, 'NOT_FOUND');
@@ -1474,7 +1473,7 @@ describe('GET /payments/admin/:id', () => {
   });
 
   test('returns 404 for a missing payment', async () => {
-    const response = await getAdminDetail(laToken, randomUUID());
+    const response = await getAdminDetail(laToken, crypto.randomUUID());
 
     assert.equal(response.statusCode, 404);
     assert.equal(response.json().code, 'NOT_FOUND');
@@ -1737,7 +1736,7 @@ describe('POST /payments/:id/submit-cash', () => {
   });
 
   test('submit-cash for a missing payment returns 404', async () => {
-    const response = await submitCash(studentToken, randomUUID());
+    const response = await submitCash(studentToken, crypto.randomUUID());
 
     assert.equal(response.statusCode, 404);
     assert.equal(response.json().code, 'NOT_FOUND');
@@ -1896,7 +1895,7 @@ describe('POST /payments/:id/cancel', () => {
   });
 
   test('cancel on a missing payment returns 404', async () => {
-    const response = await cancel(studentToken, randomUUID());
+    const response = await cancel(studentToken, crypto.randomUUID());
 
     assert.equal(response.statusCode, 404);
     assert.equal(response.json().code, 'NOT_FOUND');
