@@ -636,7 +636,7 @@ describe('Request API', () => {
       createdComponentIds.push(component.id);
 
       const otherUser = await createUser({
-        email: `other_${crypto.crypto.randomUUID()}@example.com`,
+        email: `other_${crypto.randomUUID()}@example.com`,
         passwordHash: 'hash',
         name: 'Other User',
         role: UserRole.STUDENT,
@@ -706,7 +706,7 @@ describe('Request API', () => {
       createdComponentIds.push(item.id);
 
       const otherUser = await createUser({
-        email: `other_${crypto.crypto.randomUUID()}@example.com`,
+        email: `other_${crypto.randomUUID()}@example.com`,
         passwordHash: 'hash',
         name: 'Other User',
         role: UserRole.STUDENT,
@@ -1018,7 +1018,7 @@ describe('Request API', () => {
       });
 
       const otherFaculty = await createUser({
-        email: `other_faculty_${crypto.crypto.randomUUID()}@example.com`,
+        email: `other_faculty_${crypto.randomUUID()}@example.com`,
         passwordHash: 'hash',
         name: 'Other Faculty',
         role: UserRole.FACULTY,
@@ -1215,7 +1215,7 @@ describe('Request API', () => {
       createdComponentIds.push(item.id);
 
       const otherFaculty = await createUser({
-        email: `other_faculty_${crypto.crypto.randomUUID()}@example.com`,
+        email: `other_faculty_${crypto.randomUUID()}@example.com`,
         passwordHash: 'hash',
         name: 'Other Faculty',
         role: UserRole.FACULTY,
@@ -1424,7 +1424,7 @@ describe('Request API', () => {
         headers: { authorization: `Bearer ${adminToken}` },
         payload: {
           status: 'ISSUED',
-          issueItems: [{ componentId: crypto.crypto.randomUUID(), quantity: 1 }],
+          issueItems: [{ componentId: crypto.randomUUID(), quantity: 1 }],
         },
       });
 
