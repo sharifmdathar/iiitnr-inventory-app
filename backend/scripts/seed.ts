@@ -1,4 +1,3 @@
-import 'dotenv/config';
 import { randomBytes } from 'node:crypto';
 import { hash } from 'bcryptjs';
 import { eq } from 'drizzle-orm';
